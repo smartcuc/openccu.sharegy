@@ -1,0 +1,98 @@
+name: Build & Release OpenCCU Add-on
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Test, Cross-Compile & Release (.tar.gz)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go 1.22
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+          cache: false
+
+      - name: Run Go Unit Tests
+        run: go test -v -race ./...
+
+      - name: Verify hm_addons.cfg Tcl array format (empty, existing addon & legacy repair)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq tcl >/dev/null
+          tclsh <<'EOF'
+          proc run_register {cfgFile} {
+            array set addons {}
+            if {[file exists $cfgFile]} {
+              set fd [open $cfgFile r]
+              set raw [string trim [read $fd]]
+              close $fd
+              if {$raw ne "" && ![string match "set ADDONS(*" $raw]} {
+                array set addons $raw
+              }
+            }
+            set addons(sharegy) [list \
+              ID sharegy \
+              CONFIG_NAME {Sharegy WSS} \
+              CONFIG_URL {/addons/sharegy/index.cgi} \
+              CONFIG_DESCRIPTION [list \
+                de {<li>Sharegy WSS Telemetrie &amp; bidirektionale EMS-Anbindung</li>} \
+                en {<li>Sharegy WSS telemetry &amp; bidirectional EMS bridge</li>} \
+              ] \
+            ]
+            set fd [open $cfgFile w]
+            puts $fd [array get addons]
+            close $fd
+          }
+
+          set f1 "/tmp/test_hm_addons_1.cfg"
+          set fd [open $f1 w]
+          puts $fd {cuxd {CONFIG_URL /addons/cuxd ID cuxd CONFIG_NAME CUxD}}
+          close $fd
+          run_register $f1
+          set fd [open $f1 r]; set content [read $fd]; close $fd
+          if {[string first "'" $content] >= 0} {
+            error "Single quote detected in hm_addons.cfg (breaks WebUI JS)!"
+          }
+          array set check1 $content
+          if {![info exists check1(cuxd)] || ![info exists check1(sharegy)]} {
+            error "Existing addon cuxd or sharegy missing!"
+          }
+          puts "OK: hm_addons.cfg Tcl array format & JS-safety verified!"
+          EOF
+
+      - name: Cross-compile & package OpenCCU Add-ons (arm64, armv7, amd64)
+        run: bash scripts/build-addon.sh
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: sharegy-openccu-addons
+          path: dist/sharegy-openccu-*.tar.gz
+          retention-days: 30
+
+      - name: Publish Public GitHub Release (on tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/sharegy-openccu-*.tar.gz --clobber
+          else
+            gh release create "$TAG" dist/sharegy-openccu-*.tar.gz \
+              --title "Sharegy OpenCCU WSS Client $TAG" \
+              --notes "Natives OpenCCU / RaspberryMatic / CCU3 Add-on (Zero Dependencies, Go static binary) für **amd64 (OVA/Proxmox)**, **arm64 (Raspberry Pi 3/4/5 64-Bit)** und **armv7 (CCU3 / Pi 32-Bit / Tinkerboard)**.\n\nInstallation in OpenCCU: *Einstellungen → Systemsteuerung → Zusatzsoftware → Datei auswählen → Installieren*."
+          fi

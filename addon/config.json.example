@@ -1,0 +1,28 @@
+{
+  "sharegy_ws_url": "wss://sharegy.de/ws/energy/",
+  "home_token": "",
+  "ccu_host": "127.0.0.1",
+  "ccu_rega_port": 8181,
+  "ccu_use_tls": false,
+  "ccu_insecure_tls": true,
+  "poll_interval_sec": 5,
+  "bidirectional_enabled": false,
+  "buffer_file": "/usr/local/addons/sharegy/data/offline_buffer.ndjson",
+  "buffer_max_records": 20000,
+  "webui_enabled": true,
+  "webui_listen": "0.0.0.0:8789",
+  "mappings": [
+    {
+      "kind": "datapoint",
+      "address": "HmIP-RF.00000000000000:6.POWER",
+      "identifier": "ccu_example_plug",
+      "metric": "power",
+      "unit": "W",
+      "role": "consumer",
+      "scale": 1.0,
+      "switch_address": "HmIP-RF.00000000000000:3.STATE",
+      "writable": false,
+      "enabled": false
+    }
+  ]
+}

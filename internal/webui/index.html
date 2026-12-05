@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sharegy OpenCCU WSS Client</title>
+  <style>
+    :root {
+      --bg: #0f172a; --card: #1e293b; --border: #334155; --text: #f1f5f9;
+      --muted: #94a3b8; --accent: #6366f1; --accent-hover: #4f46e5;
+      --ok: #10b981; --warn: #f59e0b; --err: #ef4444; --input: #0b1220;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.45; }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 20px; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+    h1 { margin: 0; font-size: 1.35rem; display: flex; align-items: center; gap: 10px; }
+    .badge { font-size: 0.75rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #334155; }
+    .badge.ok { background: rgba(16,185,129,0.2); color: #34d399; border: 1px solid rgba(16,185,129,0.4); }
+    .badge.err { background: rgba(239,68,68,0.2); color: #f87171; border: 1px solid rgba(239,68,68,0.4); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+    .kpi .lbl { font-size: 0.75rem; color: var(--muted); }
+    .kpi .val { font-size: 1.15rem; font-weight: 700; margin-top: 2px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 16px; }
+    .card h2 { margin: 0 0 12px; font-size: 1rem; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+    label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+    input[type=text], input[type=password], input[type=number], select {
+      width: 100%; background: var(--input); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 10px; font-size: 0.88rem;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+    button {
+      background: var(--accent); color: #fff; border: none; border-radius: 8px; padding: 8px 14px;
+      font-weight: 600; font-size: 0.85rem; cursor: pointer;
+    }
+    button:hover { background: var(--accent-hover); }
+    button.sec { background: #334155; }
+    button.sec:hover { background: #475569; }
+    button.danger { background: rgba(239,68,68,0.2); color: #fca5a5; border: 1px solid rgba(239,68,68,0.35); padding: 4px 8px; font-size: 0.78rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 0.74rem; text-transform: uppercase; }
+    .tbl-wrap { overflow-x: auto; }
+    .logs { background: #020617; border: 1px solid var(--border); border-radius: 10px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.78rem; max-height: 220px; overflow-y: auto; white-space: pre-wrap; color: #cbd5e1; }
+    .toast { position: fixed; right: 16px; bottom: 16px; background: #1e293b; border: 1px solid var(--accent); padding: 10px 14px; border-radius: 10px; font-size: 0.85rem; display: none; z-index: 60; }
+    .modal-bg { position: fixed; inset: 0; background: rgba(2,6,23,0.75); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+    .modal-bg.open { display: flex; }
+    .modal { background: var(--card); border: 1px solid var(--border); border-radius: 14px; width: 100%; max-width: 900px; max-height: 85vh; display: flex; flex-direction: column; }
+    .modal-hd { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+    .modal-bd { padding: 14px 16px; overflow-y: auto; }
+    .modal-ft { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); }
+    .close-x { background: transparent; color: var(--muted); font-size: 1.2rem; padding: 4px 8px; }
+    .close-x:hover { background: #334155; color: #fff; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>
+        <span>⚡ Sharegy OpenCCU WSS Client</span>
+        <span id="badge-wss" class="badge err">WSS Offline</span>
+        <span id="badge-ccu" class="badge">CCU ?</span>
+      </h1>
+      <div class="row" style="margin-top:0">
+        <select id="lang-sel" style="width:auto">
+          <option value="en">English (EN)</option>
+          <option value="de">Deutsch (DE)</option>
+        </select>
+        <button class="sec" id="btn-test-ccu" data-i18n="test_ccu">Test OpenCCU</button>
+        <button id="btn-discover" data-i18n="discover">Auto-Discover Devices</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="kpi"><div class="lbl" data-i18n="kpi_frames">Frames Sent</div><div class="val" id="kpi-frames">0</div></div>
+      <div class="kpi"><div class="lbl" data-i18n="kpi_buffer">Offline Buffer</div><div class="val" id="kpi-buffer">0</div></div>
+      <div class="kpi"><div class="lbl" data-i18n="kpi_cmds">Commands Executed</div><div class="val" id="kpi-cmds">0</div></div>
+      <div class="kpi"><div class="lbl" data-i18n="kpi_sync">Last Sync</div><div class="val" id="kpi-sync">—</div></div>
+    </div>
+
+    <div id="err-banner" class="card" style="display:none;border-color:var(--err);color:#fca5a5;"></div>
+
+    <div class="card">
+      <h2 data-i18n="sec_conn">Sharegy Cloud WSS &amp; OpenCCU Connection</h2>
+      <div class="form-grid">
+        <div>
+          <label data-i18n="lbl_ws_url">Sharegy WSS URL</label>
+          <input type="text" id="cfg-ws-url" placeholder="wss://sharegy.de/ws/energy/" />
+        </div>
+        <div>
+          <label data-i18n="lbl_token">Sharegy Home Token (or full WSS URL)</label>
+          <input type="password" id="cfg-token" placeholder="tok_..." />
+        </div>
+        <div>
+          <label data-i18n="lbl_poll">Poll Interval (seconds)</label>
+          <input type="number" id="cfg-poll" min="2" max="300" value="5" />
+        </div>
+        <div>
+          <label data-i18n="lbl_ccu_host">OpenCCU Host</label>
+          <input type="text" id="cfg-ccu-host" value="127.0.0.1" />
+        </div>
+        <div>
+          <label data-i18n="lbl_ccu_port">ReGaHSS Port</label>
+          <input type="number" id="cfg-ccu-port" value="8181" />
+        </div>
+        <div>
+          <label data-i18n="lbl_ccu_user">OpenCCU User (optional)</label>
+          <input type="text" id="cfg-ccu-user" />
+        </div>
+        <div>
+          <label data-i18n="lbl_ccu_pass">OpenCCU Password (optional)</label>
+          <input type="password" id="cfg-ccu-pass" />
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;padding-top:20px;">
+          <input type="checkbox" id="cfg-bidir" />
+          <label for="cfg-bidir" style="margin:0;cursor:pointer;color:var(--text)" data-i18n="lbl_bidir">Enable Bidirectional Control (only whitelisted Writable actors)</label>
+        </div>
+      </div>
+      <div class="row">
+        <button id="btn-save" data-i18n="save_btn">Save &amp; Reconnect</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span data-i18n="sec_mappings">Datapoint &amp; System Variable Mappings</span>
+        <button class="sec" id="btn-add-row" data-i18n="add_row">+ Add Mapping</button>
+      </h2>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>On</th>
+              <th>Kind</th>
+              <th>OpenCCU Address / SysVar</th>
+              <th>Sharegy Identifier</th>
+              <th>Role</th>
+              <th>Metric</th>
+              <th>Unit</th>
+              <th>Scale</th>
+              <th>Switch DP (optional)</th>
+              <th>Writable</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="mappings-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 data-i18n="sec_live">Live Readings &amp; Logs</h2>
+      <div class="tbl-wrap" style="margin-bottom:12px;">
+        <table>
+          <thead><tr><th>Identifier</th><th>Address</th><th>Metric</th><th>Value</th><th>Relay</th><th>Updated</th></tr></thead>
+          <tbody id="live-body"><tr><td colspan="6" style="color:var(--muted)">No telemetry sent yet.</td></tr></tbody>
+        </table>
+      </div>
+      <div class="logs" id="logs-box">Loading logs...</div>
+    </div>
+  </div>
+
+  <!-- Discovery Modal (UX standard: X button, Escape, Backdrop click, Cancel) -->
+  <div class="modal-bg" id="disc-modal">
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-hd">
+        <strong data-i18n="disc_title">OpenCCU Auto-Discovery (HmIP / HM / SysVars)</strong>
+        <button class="close-x" id="disc-close-x" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-bd">
+        <div id="disc-status" style="margin-bottom:10px;color:var(--muted);font-size:0.85rem;"></div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>Device / Channel</th><th>Address</th><th>Type</th><th>Value</th><th></th></tr></thead>
+            <tbody id="disc-body"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-ft">
+        <button class="sec" id="disc-cancel" data-i18n="cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const I18N = {
+      en: {
+        test_ccu: "Test OpenCCU", discover: "Auto-Discover Devices",
+        kpi_frames: "Frames Sent", kpi_buffer: "Offline Buffer", kpi_cmds: "Commands Executed", kpi_sync: "Last Sync",
+        sec_conn: "Sharegy Cloud WSS & OpenCCU Connection", lbl_ws_url: "Sharegy WSS URL",
+        lbl_token: "Sharegy Home Token (or full WSS URL)", lbl_poll: "Poll Interval (seconds)",
+        lbl_ccu_host: "OpenCCU Host", lbl_ccu_port: "ReGaHSS Port", lbl_ccu_user: "OpenCCU User (optional)",
+        lbl_ccu_pass: "OpenCCU Password (optional)", lbl_bidir: "Enable Bidirectional Control (only whitelisted Writable actors)",
+        save_btn: "Save & Reconnect", sec_mappings: "Datapoint & System Variable Mappings", add_row: "+ Add Mapping",
+        sec_live: "Live Readings & Logs", disc_title: "OpenCCU Auto-Discovery (HmIP / HM / SysVars)", cancel: "Cancel"
+      },
+      de: {
+        test_ccu: "OpenCCU testen", discover: "Geräte automatisch erkennen",
+        kpi_frames: "Gesendete Pakete", kpi_buffer: "Offline-Puffer", kpi_cmds: "Ausgeführte Befehle", kpi_sync: "Letzter Sync",
+        sec_conn: "Sharegy Cloud WSS & OpenCCU Verbindung", lbl_ws_url: "Sharegy WSS-URL",
+        lbl_token: "Sharegy Home-Token (oder volle WSS-URL)", lbl_poll: "Abfrageintervall (Sekunden)",
+        lbl_ccu_host: "OpenCCU Host", lbl_ccu_port: "ReGaHSS Port", lbl_ccu_user: "OpenCCU Benutzer (optional)",
+        lbl_ccu_pass: "OpenCCU Passwort (optional)", lbl_bidir: "Bidirektionale Steuerung aktivieren (nur freigegebene Aktoren)",
+        save_btn: "Speichern & Neu verbinden", sec_mappings: "Datenpunkt- & Systemvariablen-Zuordnungen", add_row: "+ Zuordnung hinzufügen",
+        sec_live: "Live-Messwerte & Protokoll", disc_title: "OpenCCU Geräte-Erkennung (HmIP / HM / SysVars)", cancel: "Abbrechen"
+      }
+    };
+
+    let currentConfig = { mappings: [] };
+
+    function applyLang(lang) {
+      const dict = I18N[lang] || I18N.en;
+      document.querySelectorAll("[data-i18n]").forEach(el => {
+        const k = el.getAttribute("data-i18n");
+        if (dict[k]) el.textContent = dict[k];
+      });
+    }
+    document.getElementById("lang-sel").addEventListener("change", e => applyLang(e.target.value));
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.style.display = "block";
+      setTimeout(() => { t.style.display = "none"; }, 3500);
+    }
+
+    function esc(s) {
+      return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+    }
+
+    function renderMappings() {
+      const tb = document.getElementById("mappings-body");
+      tb.innerHTML = "";
+      (currentConfig.mappings || []).forEach((m, idx) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><input type="checkbox" ${m.enabled ? "checked" : ""} data-f="enabled" data-i="${idx}" /></td>
+          <td><select data-f="kind" data-i="${idx}">
+            <option value="datapoint" ${m.kind==="datapoint"?"selected":""}>Datapoint</option>
+            <option value="sysvar" ${m.kind==="sysvar"?"selected":""}>SysVar</option>
+          </select></td>
+          <td><input type="text" value="${esc(m.address)}" data-f="address" data-i="${idx}" placeholder="HmIP-RF.000...:6.POWER" /></td>
+          <td><input type="text" value="${esc(m.identifier)}" data-f="identifier" data-i="${idx}" placeholder="ccu_waschmaschine" /></td>
+          <td><select data-f="role" data-i="${idx}">
+            ${["grid","producer","battery","consumer","sensor"].map(r=>`<option value="${r}" ${m.role===r?"selected":""}>${r}</option>`).join("")}
+          </select></td>
+          <td><select data-f="metric" data-i="${idx}">
+            ${["power","energy","voltage","current","temperature","soc","relay_state"].map(r=>`<option value="${r}" ${m.metric===r?"selected":""}>${r}</option>`).join("")}
+          </select></td>
+          <td><input type="text" style="width:62px" value="${esc(m.unit)}" data-f="unit" data-i="${idx}" /></td>
+          <td><input type="number" step="0.001" style="width:78px" value="${m.scale ?? 1}" data-f="scale" data-i="${idx}" /></td>
+          <td><input type="text" value="${esc(m.switch_address || "")}" data-f="switch_address" data-i="${idx}" placeholder="HmIP-RF...:3.STATE" /></td>
+          <td><input type="checkbox" ${m.writable ? "checked" : ""} data-f="writable" data-i="${idx}" /></td>
+          <td><button class="danger" data-del="${idx}">✕</button></td>
+        `;
+        tb.appendChild(tr);
+      });
+      tb.querySelectorAll("[data-f]").forEach(el => {
+        el.addEventListener("change", () => {
+          const idx = Number(el.dataset.i);
+          const f = el.dataset.f;
+          if (el.type === "checkbox") currentConfig.mappings[idx][f] = el.checked;
+          else if (el.type === "number") currentConfig.mappings[idx][f] = Number(el.value) || 1;
+          else currentConfig.mappings[idx][f] = el.value;
+        });
+      });
+      tb.querySelectorAll("[data-del]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          currentConfig.mappings.splice(Number(btn.dataset.del), 1);
+          renderMappings();
+        });
+      });
+    }
+
+    async function loadConfig() {
+      const res = await fetch("/api/config");
+      currentConfig = await res.json();
+      if (!Array.isArray(currentConfig.mappings)) currentConfig.mappings = [];
+      document.getElementById("cfg-ws-url").value = currentConfig.sharegy_ws_url || "";
+      document.getElementById("cfg-token").value = currentConfig.home_token || "";
+      document.getElementById("cfg-poll").value = currentConfig.poll_interval_sec || 5;
+      document.getElementById("cfg-ccu-host").value = currentConfig.ccu_host || "127.0.0.1";
+      document.getElementById("cfg-ccu-port").value = currentConfig.ccu_rega_port || 8181;
+      document.getElementById("cfg-ccu-user").value = currentConfig.ccu_username || "";
+      document.getElementById("cfg-ccu-pass").value = currentConfig.ccu_password || "";
+      document.getElementById("cfg-bidir").checked = Boolean(currentConfig.bidirectional_enabled);
+      renderMappings();
+    }
+
+    async function saveConfig() {
+      currentConfig.sharegy_ws_url = document.getElementById("cfg-ws-url").value.trim();
+      currentConfig.home_token = document.getElementById("cfg-token").value.trim();
+      currentConfig.poll_interval_sec = Number(document.getElementById("cfg-poll").value) || 5;
+      currentConfig.ccu_host = document.getElementById("cfg-ccu-host").value.trim();
+      currentConfig.ccu_rega_port = Number(document.getElementById("cfg-ccu-port").value) || 8181;
+      currentConfig.ccu_username = document.getElementById("cfg-ccu-user").value.trim();
+      currentConfig.ccu_password = document.getElementById("cfg-ccu-pass").value;
+      currentConfig.bidirectional_enabled = document.getElementById("cfg-bidir").checked;
+      const res = await fetch("/api/config", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(currentConfig) });
+      const data = await res.json();
+      if (res.ok) {
+        currentConfig = data.config;
+        renderMappings();
+        showToast("Saved & reconnecting to Sharegy WSS...");
+      } else {
+        showToast("Error: " + (data.error || "save failed"));
+      }
+    }
+
+    async function refreshStatus() {
+      try {
+        const [stRes, lgRes] = await Promise.all([fetch("/api/status"), fetch("/api/logs")]);
+        const st = await stRes.json();
+        const lg = await lgRes.json();
+        const bw = document.getElementById("badge-wss");
+        bw.textContent = st.connected ? "WSS Connected" : "WSS Offline";
+        bw.className = "badge " + (st.connected ? "ok" : "err");
+        const bc = document.getElementById("badge-ccu");
+        bc.textContent = st.ccu_reachable ? "OpenCCU OK" : "OpenCCU Offline";
+        bc.className = "badge " + (st.ccu_reachable ? "ok" : "err");
+        document.getElementById("kpi-frames").textContent = st.frames_sent ?? 0;
+        document.getElementById("kpi-buffer").textContent = st.buffered_frames ?? 0;
+        document.getElementById("kpi-cmds").textContent = st.commands_executed ?? 0;
+        document.getElementById("kpi-sync").textContent = st.last_sync_at ? new Date(st.last_sync_at).toLocaleTimeString() : "—";
+        const errBox = document.getElementById("err-banner");
+        if (st.last_error) { errBox.style.display = "block"; errBox.textContent = "⚠️ " + st.last_error; }
+        else { errBox.style.display = "none"; }
+
+        const lb = document.getElementById("live-body");
+        if (st.live_readings && st.live_readings.length > 0) {
+          lb.innerHTML = st.live_readings.map(r => `
+            <tr>
+              <td><strong>${esc(r.identifier)}</strong></td>
+              <td style="font-family:monospace;font-size:0.75rem">${esc(r.address)}</td>
+              <td>${esc(r.metric)}</td>
+              <td>${esc(r.value)} ${esc(r.unit || "")}</td>
+              <td>${r.relay_state === undefined || r.relay_state === null ? "—" : (r.relay_state ? "ON" : "OFF")}</td>
+              <td>${new Date(r.updated_at).toLocaleTimeString()}</td>
+            </tr>
+          `).join("");
+        }
+        document.getElementById("logs-box").textContent = (lg.logs || []).join("\n") || "No logs yet.";
+      } catch (e) {}
+    }
+
+    function closeDiscModal() { document.getElementById("disc-modal").classList.remove("open"); }
+    document.getElementById("disc-close-x").addEventListener("click", closeDiscModal);
+    document.getElementById("disc-cancel").addEventListener("click", closeDiscModal);
+    document.getElementById("disc-modal").addEventListener("click", e => { if (e.target.id === "disc-modal") closeDiscModal(); });
+    window.addEventListener("keydown", e => { if (e.key === "Escape") closeDiscModal(); });
+
+    document.getElementById("btn-discover").addEventListener("click", async () => {
+      document.getElementById("disc-modal").classList.add("open");
+      document.getElementById("disc-status").textContent = "Scanning OpenCCU ReGaHSS...";
+      document.getElementById("disc-body").innerHTML = "";
+      try {
+        const res = await fetch("/api/discover");
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Discovery failed");
+        document.getElementById("disc-status").textContent = `Found ${data.count} datapoints / system variables.`;
+        const tb = document.getElementById("disc-body");
+        (data.items || []).forEach(item => {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td><strong>${esc(item.device_name)}</strong><br/><span style="color:var(--muted);font-size:0.74rem">${esc(item.channel_name)}</span></td>
+            <td style="font-family:monospace;font-size:0.74rem">${esc(item.address)}</td>
+            <td>${esc(item.datapoint_type)}</td>
+            <td>${esc(item.current_value)}</td>
+            <td><button class="sec">+ Add</button></td>
+          `;
+          tr.querySelector("button").addEventListener("click", () => {
+            currentConfig.mappings.push({
+              kind: item.kind,
+              address: item.address,
+              identifier: item.suggested_identifier,
+              role: item.suggested_role,
+              metric: item.suggested_metric,
+              unit: item.suggested_unit,
+              scale: 1.0,
+              switch_address: item.switch_address || "",
+              writable: false,
+              enabled: true
+            });
+            renderMappings();
+            showToast("Added " + item.suggested_identifier + " — click Save & Reconnect.");
+          });
+          tb.appendChild(tr);
+        });
+      } catch (err) {
+        document.getElementById("disc-status").textContent = "Error: " + err.message;
+      }
+    });
+
+    document.getElementById("btn-test-ccu").addEventListener("click", async () => {
+      const res = await fetch("/api/test-ccu");
+      const data = await res.json();
+      showToast(data.ok ? "OpenCCU ReGaHSS reachable!" : ("OpenCCU error: " + data.error));
+      refreshStatus();
+    });
+
+    document.getElementById("btn-save").addEventListener("click", saveConfig);
+    document.getElementById("btn-add-row").addEventListener("click", () => {
+      currentConfig.mappings.push({
+        kind: "datapoint", address: "", identifier: "ccu_device", role: "consumer",
+        metric: "power", unit: "W", scale: 1.0, switch_address: "", writable: false, enabled: true
+      });
+      renderMappings();
+    });
+
+    loadConfig();
+    refreshStatus();
+    setInterval(refreshStatus, 4000);
+  </script>
+</body>
+</html>

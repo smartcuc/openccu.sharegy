@@ -1,0 +1,91 @@
+#!/bin/sh
+# OpenCCU / RaspberryMatic / CCU3 Init Script for Sharegy WSS Client
+
+ADDON_NAME="sharegy"
+ADDON_DIR="/usr/local/addons/${ADDON_NAME}"
+BIN="${ADDON_DIR}/bin/sharegy-openccu"
+CFG="${ADDON_DIR}/config/config.json"
+PIDFILE="/var/run/sharegy-openccu.pid"
+LOGFILE="/var/log/sharegy-openccu.log"
+VERSION="$(cat "${ADDON_DIR}/VERSION" 2>/dev/null || echo '1.0.2')"
+
+is_running() {
+  [ -f "${PIDFILE}" ] && kill -0 "$(cat "${PIDFILE}")" 2>/dev/null
+}
+
+case "$1" in
+  start)
+    if is_running; then
+      echo "sharegy-openccu is already running (PID $(cat "${PIDFILE}"))."
+      exit 0
+    fi
+    echo "Starting sharegy-openccu v${VERSION}..."
+    "${BIN}" -config "${CFG}" >>"${LOGFILE}" 2>&1 &
+    echo $! > "${PIDFILE}"
+    ;;
+  stop)
+    if is_running; then
+      PID="$(cat "${PIDFILE}")"
+      echo "Stopping sharegy-openccu (PID ${PID})..."
+      kill "${PID}" 2>/dev/null || true
+      i=0
+      while [ $i -lt 10 ] && kill -0 "${PID}" 2>/dev/null; do
+        sleep 1
+        i=$((i + 1))
+      done
+      kill -9 "${PID}" 2>/dev/null || true
+    fi
+    rm -f "${PIDFILE}"
+    ;;
+  restart)
+    "$0" stop
+    "$0" start
+    ;;
+  status)
+    if is_running; then
+      echo "sharegy-openccu is running (PID $(cat "${PIDFILE}"))."
+      exit 0
+    else
+      echo "sharegy-openccu is stopped."
+      exit 1
+    fi
+    ;;
+  info)
+    echo "Info: <b>Sharegy WSS Client v${VERSION}</b> - Echtzeit-WSS-Anbindung an Sharegy EMS (WebUI auf Port 8789)"
+    echo "Name: Sharegy WSS"
+    echo "Version: ${VERSION}"
+    echo "Operations: uninstall restart"
+    echo "Config-Url: /addons/sharegy/index.cgi"
+    ;;
+  uninstall)
+    "$0" stop
+    rm -rf "${ADDON_DIR}"
+    rm -f "/usr/local/etc/config/addons/www/${ADDON_NAME}"
+    rm -f "/usr/local/etc/config/rc.d/sharegy-openccu"
+    if command -v tclsh >/dev/null 2>&1 && [ -f "/usr/local/etc/config/hm_addons.cfg" ]; then
+      tclsh <<'EOF' || true
+        set cfgFile "/usr/local/etc/config/hm_addons.cfg"
+        array set addons {}
+        set fd [open $cfgFile r]
+        set raw [string trim [read $fd]]
+        close $fd
+        if {$raw ne "" && ![string match "set ADDONS(*" $raw]} {
+          catch {array set addons $raw}
+        }
+        array unset addons sharegy
+        set tmpFile "${cfgFile}.tmp"
+        set fd [open $tmpFile w]
+        puts $fd [array get addons]
+        close $fd
+        file rename -force $tmpFile $cfgFile
+EOF
+    fi
+    echo "Sharegy OpenCCU WSS Client uninstalled."
+    ;;
+  *)
+    echo "Usage: $0 {start|stop|restart|status|info|uninstall}"
+    exit 1
+    ;;
+esac
+
+exit 0
