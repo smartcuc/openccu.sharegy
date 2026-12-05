@@ -38,12 +38,14 @@ build_arch() {
   tr -d '\r' < "${ROOT_DIR}/addon/update_script" > "${stage}/update_script"
   tr -d '\r' < "${ROOT_DIR}/addon/rc.d/sharegy-openccu" > "${stage}/rc.d/sharegy-openccu"
   tr -d '\r' < "${ROOT_DIR}/addon/www/index.cgi" > "${stage}/root/usr/local/addons/sharegy/www/index.cgi"
+  tr -d '\r' < "${ROOT_DIR}/addon/www/update-check.cgi" > "${stage}/root/usr/local/addons/sharegy/www/update-check.cgi"
   cp "${ROOT_DIR}/addon/VERSION" "${stage}/root/usr/local/addons/sharegy/VERSION"
   cp "${ROOT_DIR}/addon/config.json.example" "${stage}/root/usr/local/addons/sharegy/config/config.json.example"
 
   chmod 755 "${stage}/update_script" \
             "${stage}/rc.d/sharegy-openccu" \
             "${stage}/root/usr/local/addons/sharegy/www/index.cgi" \
+            "${stage}/root/usr/local/addons/sharegy/www/update-check.cgi" \
             "${stage}/root/usr/local/addons/sharegy/bin/sharegy-openccu"
 
   local out_tar="${DIST_DIR}/sharegy-openccu-${VERSION}-${label}.tar.gz"

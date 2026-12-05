@@ -24,7 +24,8 @@ chmod 755 "${ADDON_DIR}/bin/sharegy-openccu"
 
 cp -f "${SCRIPT_DIR}/root/usr/local/addons/sharegy/VERSION" "${ADDON_DIR}/VERSION"
 cp -f "${SCRIPT_DIR}/root/usr/local/addons/sharegy/www/index.cgi" "${ADDON_DIR}/www/index.cgi"
-chmod 755 "${ADDON_DIR}/www/index.cgi"
+cp -f "${SCRIPT_DIR}/root/usr/local/addons/sharegy/www/update-check.cgi" "${ADDON_DIR}/www/update-check.cgi"
+chmod 755 "${ADDON_DIR}/www/index.cgi" "${ADDON_DIR}/www/update-check.cgi"
 
 # Install default config only if none exists yet
 if [ ! -f "${ADDON_DIR}/config/config.json" ] && [ -f "${SCRIPT_DIR}/root/usr/local/addons/sharegy/config/config.json.example" ]; then

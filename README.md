@@ -8,7 +8,7 @@ Nativer, abhängigkeitsfreier **Go-Client & OpenCCU-Add-on**, der Messwerte (Hom
 
 ## Funktionsumfang
 * **Zero-Dependencies Go-Binary (`CGO_ENABLED=0`)**: Läuft direkt auf jedem OpenCCU-/RaspberryMatic-/CCU3-System (`amd64` für OVA/Proxmox/x86_64, `arm64` für Pi 3/4/5 64-Bit, `armv7` für CCU3/Tinkerboard/Pi 32-Bit).
-* **Permanenter Outbound-WSS-Stream**: Verbindet sich verschlüsselt (TLS 1.2+/1.3) zu `wss://sharegy.de/ws/energy/<HOME_TOKEN>/?client=openccu&source=openccu&version=1.0.2` inkl. 15s-Heartbeat, 45s-Watchdog und exponentiellem Reconnect-Backoff.
+* **Permanenter Outbound-WSS-Stream**: Verbindet sich verschlüsselt (TLS 1.2+/1.3) zu `wss://sharegy.de/ws/energy/<HOME_TOKEN>/?client=openccu&source=openccu&version=1.0.3` inkl. 15s-Heartbeat, 45s-Watchdog und exponentiellem Reconnect-Backoff.
 * **1-Klick Auto-Discovery (ReGaHSS)**: Erkennt automatisch HmIP-/HM-Energiezähler, Schalt-Mess-Steckdosen (`HmIP-PSM`, `HmIP-FSM`, `HmIP-FSM16`, `HmIP-ESI`, `HM-ES-TX-WM`, `HmIP-BSM`), Temperatursensoren (`HmIP-WTH`, `HmIP-STHO`) sowie numerische/binäre Systemvariablen.
 * **Schnelles Batch-Polling**: Liest alle konfigurierten Datenpunkte in einem einzigen ReGaHSS-Skriptaufruf (standardmäßig alle 5 Sekunden, konfigurierbar 2–300 s).
 * **Offline-Puffer (Store & Forward)**: Puffert Messwerte bei Internetausfall persistent als NDJSON-Ringpuffer und sendet sie nach Reconnect automatisch nach.
@@ -21,9 +21,9 @@ Nativer, abhängigkeitsfreier **Go-Client & OpenCCU-Add-on**, der Messwerte (Hom
 
 1. Passendes Add-on-Archiv für deine Hardware von den öffentlichen **GitHub Releases** herunterladen:  
    👉 https://github.com/smartcuc/openccu.sharegy/releases
-   * **OVA / Proxmox / x86_64:** `sharegy-openccu-1.0.2-amd64.tar.gz`
-   * **Raspberry Pi 3/4/5 (64-Bit OpenCCU / RaspberryMatic):** `sharegy-openccu-1.0.2-arm64.tar.gz`
-   * **CCU3 / Raspberry Pi 32-Bit / Tinkerboard:** `sharegy-openccu-1.0.2-armv7.tar.gz`
+   * **OVA / Proxmox / x86_64:** `sharegy-openccu-1.0.3-amd64.tar.gz`
+   * **Raspberry Pi 3/4/5 (64-Bit OpenCCU / RaspberryMatic):** `sharegy-openccu-1.0.3-arm64.tar.gz`
+   * **CCU3 / Raspberry Pi 32-Bit / Tinkerboard:** `sharegy-openccu-1.0.3-armv7.tar.gz`
 2. In der OpenCCU WebUI öffnen: **Einstellungen → Systemsteuerung → Zusatzsoftware → Datei auswählen → Installieren**.
 3. Nach der Installation in der Systemsteuerung auf **Sharegy WSS** klicken (oder direkt `http://<OPENCCU-IP>:8789/` öffnen).
 4. Dein **Sharegy Home-Token** (oder die komplette `wss://sharegy.de/ws/energy/<TOKEN>/`-URL aus *Sharegy → Schnittstellen*) einfügen.

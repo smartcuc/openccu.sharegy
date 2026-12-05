@@ -7,7 +7,7 @@ BIN="${ADDON_DIR}/bin/sharegy-openccu"
 CFG="${ADDON_DIR}/config/config.json"
 PIDFILE="/var/run/sharegy-openccu.pid"
 LOGFILE="/var/log/sharegy-openccu.log"
-VERSION="$(cat "${ADDON_DIR}/VERSION" 2>/dev/null || echo '1.0.2')"
+VERSION="$(cat "${ADDON_DIR}/VERSION" 2>/dev/null || echo '1.0.3')"
 
 is_running() {
   [ -f "${PIDFILE}" ] && kill -0 "$(cat "${PIDFILE}")" 2>/dev/null
@@ -51,11 +51,12 @@ case "$1" in
     fi
     ;;
   info)
-    echo "Info: <b>Sharegy WSS Client v${VERSION}</b> - Echtzeit-WSS-Anbindung an Sharegy EMS (WebUI auf Port 8789)"
+    echo "Info: <b>Sharegy WSS Client v${VERSION}</b><br/>Echtzeit-WSS-Anbindung an Sharegy EMS (WebUI auf Port 8789)<br/><a href='https://github.com/smartcuc/openccu.sharegy' target='_blank'>https://github.com/smartcuc/openccu.sharegy</a>"
     echo "Name: Sharegy WSS"
     echo "Version: ${VERSION}"
     echo "Operations: uninstall restart"
     echo "Config-Url: /addons/sharegy/index.cgi"
+    echo "Update: /addons/sharegy/update-check.cgi"
     ;;
   uninstall)
     "$0" stop
