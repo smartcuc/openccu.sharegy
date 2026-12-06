@@ -212,6 +212,12 @@
 
     let currentConfig = { mappings: [] };
 
+    function apiUrl(ep) {
+      return window.location.pathname.indexOf("/addons/sharegy/") !== -1
+        ? ("./api.cgi?ep=" + encodeURIComponent(ep))
+        : ("/api/" + ep);
+    }
+
     function applyLang(lang) {
       const dict = I18N[lang] || I18N.en;
       document.querySelectorAll("[data-i18n]").forEach(el => {
@@ -277,7 +283,7 @@
     }
 
     async function loadConfig() {
-      const res = await fetch("/api/config");
+      const res = await fetch(apiUrl("config"));
       currentConfig = await res.json();
       if (!Array.isArray(currentConfig.mappings)) currentConfig.mappings = [];
       document.getElementById("cfg-ws-url").value = currentConfig.sharegy_ws_url || "";
@@ -300,7 +306,7 @@
       currentConfig.ccu_username = document.getElementById("cfg-ccu-user").value.trim();
       currentConfig.ccu_password = document.getElementById("cfg-ccu-pass").value;
       currentConfig.bidirectional_enabled = document.getElementById("cfg-bidir").checked;
-      const res = await fetch("/api/config", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(currentConfig) });
+      const res = await fetch(apiUrl("config"), { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(currentConfig) });
       const data = await res.json();
       if (res.ok) {
         currentConfig = data.config;
@@ -313,7 +319,7 @@
 
     async function refreshStatus() {
       try {
-        const [stRes, lgRes] = await Promise.all([fetch("/api/status"), fetch("/api/logs")]);
+        const [stRes, lgRes] = await Promise.all([fetch(apiUrl("status")), fetch(apiUrl("logs"))]);
         const st = await stRes.json();
         const lg = await lgRes.json();
         const bw = document.getElementById("badge-wss");
@@ -358,7 +364,7 @@
       document.getElementById("disc-status").textContent = "Scanning OpenCCU ReGaHSS...";
       document.getElementById("disc-body").innerHTML = "";
       try {
-        const res = await fetch("/api/discover");
+        const res = await fetch(apiUrl("discover"));
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Discovery failed");
         document.getElementById("disc-status").textContent = `Found ${data.count} datapoints / system variables.`;
@@ -396,7 +402,7 @@
     });
 
     document.getElementById("btn-test-ccu").addEventListener("click", async () => {
-      const res = await fetch("/api/test-ccu");
+      const res = await fetch(apiUrl("test-ccu"));
       const data = await res.json();
       showToast(data.ok ? "OpenCCU ReGaHSS reachable!" : ("OpenCCU error: " + data.error));
       refreshStatus();

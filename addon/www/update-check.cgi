@@ -3,7 +3,7 @@
 # Hardened: only checks QUERY_STRING for cmd=download.
 
 set repo "smartcuc/openccu.sharegy"
-set local_ver "1.0.4"
+set local_ver "1.0.5"
 catch {
   set fd [open "/usr/local/addons/sharegy/VERSION" r]
   set v [string trim [read $fd]]

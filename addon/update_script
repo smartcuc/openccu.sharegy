@@ -30,9 +30,10 @@ fi
 mkdir -p "${WWW_DIR}"
 rm -f "${WWW_DIR}/index.cgi"
 cp -f "${SCRIPT_DIR}/root/usr/local/addons/sharegy/www/index.html" "${WWW_DIR}/index.html"
+cp -f "${SCRIPT_DIR}/root/usr/local/addons/sharegy/www/api.cgi" "${WWW_DIR}/api.cgi"
 cp -f "${SCRIPT_DIR}/root/usr/local/addons/sharegy/www/update-check.cgi" "${WWW_DIR}/update-check.cgi"
 chmod 644 "${WWW_DIR}/index.html"
-chmod 755 "${WWW_DIR}/update-check.cgi"
+chmod 755 "${WWW_DIR}/api.cgi" "${WWW_DIR}/update-check.cgi"
 
 # Install default config only if none exists yet
 if [ ! -f "${ADDON_DIR}/config/config.json" ] && [ -f "${SCRIPT_DIR}/root/usr/local/addons/sharegy/config/config.json.example" ]; then

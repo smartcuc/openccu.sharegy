@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-const Version = "1.0.4"
+const Version = "1.0.5"
 
 // DatapointMapping maps a single OpenCCU/Homematic datapoint or SysVar to a Sharegy telemetry metric.
 type DatapointMapping struct {
@@ -83,7 +83,7 @@ func DefaultConfig() *Config {
 		BufferFile:           "/usr/local/addons/sharegy/data/offline_buffer.ndjson",
 		BufferMaxRecords:     20000,
 		WebUIEnabled:         true,
-		WebUIListen:          "0.0.0.0:8789",
+		WebUIListen:          "127.0.0.1:8789",
 		Mappings:             []DatapointMapping{},
 	}
 }

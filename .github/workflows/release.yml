@@ -78,6 +78,18 @@ jobs:
       - name: Cross-compile & package OpenCCU Add-ons (arm64, armv7, amd64)
         run: bash scripts/build-addon.sh
 
+      - name: End-to-End Verify Localhost Daemon + Native Tcl api.cgi Proxy
+        run: |
+          mkdir -p /tmp/e2e_sharegy
+          tar -xzf dist/sharegy-openccu-*-amd64.tar.gz -C /tmp/e2e_sharegy
+          /tmp/e2e_sharegy/root/usr/local/addons/sharegy/bin/sharegy-openccu -config /tmp/e2e_sharegy/cfg.json &
+          DAEMON_PID=$!
+          sleep 1
+          QUERY_STRING="ep=status" REQUEST_METHOD="GET" tclsh /tmp/e2e_sharegy/root/usr/local/addons/sharegy/www/api.cgi | grep -F '"version":"1.0.5"'
+          BODY='{"home_token":"tok_e2e_123","poll_interval_sec":10,"mappings":[]}'
+          printf '%s' "$BODY" | QUERY_STRING="ep=config" REQUEST_METHOD="POST" CONTENT_LENGTH="${#BODY}" tclsh /tmp/e2e_sharegy/root/usr/local/addons/sharegy/www/api.cgi | grep -F '"status":"saved"'
+          kill "$DAEMON_PID" || true
+
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:

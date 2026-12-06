@@ -10,7 +10,7 @@
   "buffer_file": "/usr/local/addons/sharegy/data/offline_buffer.ndjson",
   "buffer_max_records": 20000,
   "webui_enabled": true,
-  "webui_listen": "0.0.0.0:8789",
+  "webui_listen": "127.0.0.1:8789",
   "mappings": [
     {
       "kind": "datapoint",
