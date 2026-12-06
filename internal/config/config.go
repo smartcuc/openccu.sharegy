@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-const Version = "1.0.7"
+const Version = "1.0.8"
 
 // DatapointMapping maps a single OpenCCU/Homematic datapoint or SysVar to a Sharegy telemetry metric.
 type DatapointMapping struct {

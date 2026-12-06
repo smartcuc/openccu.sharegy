@@ -207,3 +207,33 @@ func TestBridgeTelemetryAndBidirectionalSwitch(t *testing.T) {
 		t.Fatalf("missing expected frames: telemetry=%v feedback=%v ack=%v (all=%+v)", sawTelemetry, sawFeedback, sawAck, receivedPackets)
 	}
 }
+
+func TestDailyAndHourlyFrameCounterRollover(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.BufferFile = filepath.Join(t.TempDir(), "buf.ndjson")
+	br, err := New(cfg, "")
+	if err != nil {
+		t.Fatalf("bridge.New failed: %v", err)
+	}
+
+	t1 := time.Date(2026, 12, 6, 23, 59, 0, 0, time.Local)
+	t2 := time.Date(2026, 12, 6, 23, 59, 30, 0, time.Local)
+	tNextDay := time.Date(2026, 12, 7, 0, 0, 5, 0, time.Local)
+	tNextHour := time.Date(2026, 12, 7, 1, 0, 5, 0, time.Local)
+
+	br.mu.Lock()
+	br.recordFrameSentLocked(t1)
+	br.recordFrameSentLocked(t2)
+	if br.framesSentToday != 2 || br.framesSentHour != 2 {
+		t.Fatalf("expected 2/2 before rollover, got today=%d hour=%d", br.framesSentToday, br.framesSentHour)
+	}
+	br.recordFrameSentLocked(tNextDay)
+	if br.framesSentToday != 1 || br.framesSentHour != 1 {
+		t.Fatalf("expected 1/1 after midnight rollover, got today=%d hour=%d", br.framesSentToday, br.framesSentHour)
+	}
+	br.recordFrameSentLocked(tNextHour)
+	if br.framesSentToday != 2 || br.framesSentHour != 1 {
+		t.Fatalf("expected today=2 hour=1 after hour rollover, got today=%d hour=%d", br.framesSentToday, br.framesSentHour)
+	}
+	br.mu.Unlock()
+}

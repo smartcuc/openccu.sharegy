@@ -54,6 +54,8 @@ type StatusSnapshot struct {
 	ReconnectAttempts    int           `json:"reconnect_attempts"`
 	BufferedFrames       int           `json:"buffered_frames"`
 	FramesSent           int64         `json:"frames_sent"`
+	FramesSentToday      int64         `json:"frames_sent_today"`
+	FramesSentHour       int64         `json:"frames_sent_hour"`
 	CommandsExecuted     int64         `json:"commands_executed"`
 	LastSyncAt           string        `json:"last_sync_at"`
 	LastError            string        `json:"last_error"`
@@ -72,7 +74,10 @@ type Bridge struct {
 	connected        bool
 	ccuReachable     bool
 	reconnects       int
-	framesSent       int64
+	framesDayKey     string
+	framesSentToday  int64
+	framesHourKey    string
+	framesSentHour   int64
 	commandsExecuted int64
 	lastSyncAt       time.Time
 	lastError        string
@@ -171,10 +176,36 @@ func (b *Bridge) TestCCU(ctx context.Context) error {
 	return err
 }
 
+// recordFrameSentLocked updates daily and hourly packet counters, resetting automatically on calendar rollover.
+func (b *Bridge) recordFrameSentLocked(now time.Time) {
+	dayKey := now.Format("2006-01-02")
+	if b.framesDayKey != dayKey {
+		b.framesDayKey = dayKey
+		b.framesSentToday = 0
+	}
+	hourKey := now.Format("2006-01-02 15")
+	if b.framesHourKey != hourKey {
+		b.framesHourKey = hourKey
+		b.framesSentHour = 0
+	}
+	b.framesSentToday++
+	b.framesSentHour++
+}
+
 // Snapshot returns thread-safe live status for the WebUI.
 func (b *Bridge) Snapshot() StatusSnapshot {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
+
+	now := time.Now()
+	framesToday := b.framesSentToday
+	if b.framesDayKey != now.Format("2006-01-02") {
+		framesToday = 0
+	}
+	framesHour := b.framesSentHour
+	if b.framesHourKey != now.Format("2006-01-02 15") {
+		framesHour = 0
+	}
 
 	readings := make([]LiveReading, 0, len(b.liveReadings))
 	for _, lr := range b.liveReadings {
@@ -191,7 +222,9 @@ func (b *Bridge) Snapshot() StatusSnapshot {
 		BidirectionalEnabled: b.cfg.BidirectionalEnabled,
 		ReconnectAttempts:    b.reconnects,
 		BufferedFrames:       b.ringBuf.Len(),
-		FramesSent:           b.framesSent,
+		FramesSent:           framesToday,
+		FramesSentToday:      framesToday,
+		FramesSentHour:       framesHour,
 		CommandsExecuted:     b.commandsExecuted,
 		LastSyncAt:           lastSync,
 		LastError:            b.lastError,
@@ -472,9 +505,10 @@ func (b *Bridge) pollAndSend(ctx context.Context, conn *wsclient.Conn) error {
 			_ = b.ringBuf.Push(pkt)
 			return fmt.Errorf("ws send: %w", err)
 		}
+		now := time.Now()
 		b.mu.Lock()
-		b.framesSent++
-		b.lastSyncAt = time.Now()
+		b.recordFrameSentLocked(now)
+		b.lastSyncAt = now
 		b.mu.Unlock()
 	}
 
@@ -514,7 +548,7 @@ func (b *Bridge) flushBuffer(conn *wsclient.Conn) error {
 			}
 			sent++
 			b.mu.Lock()
-			b.framesSent++
+			b.recordFrameSentLocked(time.Now())
 			b.mu.Unlock()
 		}
 		if err := b.ringBuf.Ack(sent); err != nil {
