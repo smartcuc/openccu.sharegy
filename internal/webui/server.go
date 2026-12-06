@@ -111,7 +111,7 @@ func (s *Server) handleDiscover(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 	defer cancel()
 	items, err := s.bridge.DiscoverOpenCCU(ctx)
 	if err != nil {

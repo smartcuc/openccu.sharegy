@@ -55,9 +55,9 @@ set status_code "200"
 set resp ""
 if {[catch {
   if {$tmpfile ne ""} {
-    set out [exec curl -sS -m 15 -w "\n%{http_code}" -X $method -H "Content-Type: application/json" --data-binary "@$tmpfile" $url]
+    set out [exec curl -sS -m 25 -w "\n%{http_code}" -X $method -H "Content-Type: application/json" --data-binary "@$tmpfile" $url]
   } else {
-    set out [exec curl -sS -m 15 -w "\n%{http_code}" -X $method $url]
+    set out [exec curl -sS -m 25 -w "\n%{http_code}" -X $method $url]
   }
   set idx [string last "\n" $out]
   if {$idx >= 0} {

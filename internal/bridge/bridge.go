@@ -145,12 +145,18 @@ func (b *Bridge) UpdateConfig(next *config.Config) error {
 	return nil
 }
 
-// DiscoverOpenCCU queries OpenCCU for available HmIP/HM energy/temp/switch channels and SysVars.
+// DiscoverOpenCCU queries OpenCCU for available HmIP/HM energy/temp/valve/switch channels and SysVars.
 func (b *Bridge) DiscoverOpenCCU(ctx context.Context) ([]rega.DiscoveredItem, error) {
 	b.mu.RLock()
 	rc := b.regaClient
 	b.mu.RUnlock()
-	return rc.Discover(ctx)
+	items, err := rc.Discover(ctx)
+	if err != nil {
+		b.addLog("OpenCCU discovery failed: %v", err)
+		return nil, err
+	}
+	b.addLog("OpenCCU discovery found %d datapoints/sysvars", len(items))
+	return items, nil
 }
 
 // TestCCU checks OpenCCU ReGaHSS reachability.

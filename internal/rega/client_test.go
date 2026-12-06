@@ -98,15 +98,23 @@ func TestReadBatchAndSetState(t *testing.T) {
 }
 
 func TestDiscoverParsing(t *testing.T) {
+	var sentScript string
 	client, srv := makeMockRegaClient(t, func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(
-			"DP|HmIP-RF.0001D3C99C1234:6.POWER|Waschmaschine|Waschmaschine:6|POWER|12.4|HmIP-RF.0001D3C99C1234:3.STATE\n" +
-				"DP|HmIP-RF.003FA0C9900001:2.IEC_POWER|Stromzähler Haus|Stromzähler:2|IEC_POWER|485.0|\n" +
-				"DP|HmIP-RF.000A1234567890:1.LEVEL|Heizkörper Wohnzimmer|Wohnzimmer:1|LEVEL|0.45|\n" +
-				"DP|BidCos-RF.OEQ0123456:4.VALVE_STATE|Thermostat Bad|Bad:4|VALVE_STATE|62|\n" +
-				"SV|PV_Leistung|Systemvariable|PV_Leistung|SYSVAR|3120.5|\n" +
+		b, _ := io.ReadAll(r.Body)
+		sentScript = string(b)
+		// Mix valid datapoints, ignored noise datapoints, ISO-8859-1 umlauts (Küche -> 0xFC), writable STATE (ops=7), and SysVars
+		payload := []byte(
+			"DP|HmIP-RF.0001D3C99C1234:0.UNREACH|Waschmaschine|Waschmaschine:0|UNREACH|false|5\n" +
+				"DP|HmIP-RF.0001D3C99C1234:3.STATE|Waschmaschine|Waschmaschine:3|STATE|true|7\n" +
+				"DP|HmIP-RF.0001D3C99C1234:6.POWER|Waschmaschine|Waschmaschine:6|POWER|12.4|5\n" +
+				"DP|HmIP-RF.003FA0C9900001:2.IEC_POWER|Stromz\xe4hler Haus|Stromz\xe4hler:2|IEC_POWER|485.0|5\n" +
+				"DP|HmIP-RF.000A1234567890:1.LEVEL|Heizk\xf6rper K\xfcche|K\xfcche:1|LEVEL|0.45|7\n" +
+				"DP|BidCos-RF.OEQ0123456:4.VALVE_STATE|Thermostat Bad|Bad:4|VALVE_STATE|62|5\n" +
+				"SV|PV_Leistung|Systemvariable|PV_Leistung|4|3120.5|\n" +
+				"SV|Notiz_Text|Systemvariable|Notiz_Text|20|ignored string var|\n" +
 				"<xml></xml>",
-		))
+		)
+		_, _ = w.Write(payload)
 	})
 	defer srv.Close()
 
@@ -114,22 +122,45 @@ func TestDiscoverParsing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Discover failed: %v", err)
 	}
-	if len(items) != 5 {
-		t.Fatalf("expected 5 items, got %d", len(items))
+	// Guard against ReGaHSS scripting traps
+	if strings.Contains(sentScript, "Channels().EnumUsedIDs") {
+		t.Fatalf("ReGaScript must NOT call .EnumUsedIDs() on Channels()")
 	}
-	if items[0].SwitchAddress != "HmIP-RF.0001D3C99C1234:3.STATE" || items[0].SuggestedMetric != "power" {
-		t.Fatalf("unexpected item[0]: %+v", items[0])
+	if strings.Contains(sentScript, "||") || strings.Contains(sentScript, "&&") {
+		t.Fatalf("ReGaScript should avoid fragile ||/&& operator precedence chains")
 	}
-	if items[1].SuggestedRole != "grid" {
-		t.Fatalf("expected Stromzähler to map to role=grid, got %s", items[1].SuggestedRole)
+	if len(items) != 6 {
+		t.Fatalf("expected 6 items (STATE+POWER+IEC_POWER+LEVEL+VALVE_STATE+numeric SV), got %d: %+v", len(items), items)
 	}
-	if items[2].SuggestedMetric != "level" || items[2].SuggestedUnit != "%" || items[2].SuggestedScale != 100.0 {
-		t.Fatalf("expected HmIP LEVEL valve to map to level/%%/scale=100, got %+v", items[2])
+	// Verify Waschmaschine POWER got SwitchAddress inferred from writable STATE (ops=7)
+	var powerItem, gridItem, levelItem, valveItem, svItem DiscoveredItem
+	for _, it := range items {
+		switch it.DatapointType {
+		case "POWER":
+			powerItem = it
+		case "IEC_POWER":
+			gridItem = it
+		case "LEVEL":
+			levelItem = it
+		case "VALVE_STATE":
+			valveItem = it
+		case "SYSVAR":
+			svItem = it
+		}
 	}
-	if items[3].SuggestedMetric != "level" || items[3].SuggestedUnit != "%" || items[3].SuggestedScale != 1.0 {
-		t.Fatalf("expected HM VALVE_STATE to map to level/%%/scale=1, got %+v", items[3])
+	if powerItem.SwitchAddress != "HmIP-RF.0001D3C99C1234:3.STATE" || powerItem.SuggestedMetric != "power" {
+		t.Fatalf("unexpected powerItem: %+v", powerItem)
 	}
-	if items[4].Kind != "sysvar" || items[4].SuggestedRole != "producer" {
-		t.Fatalf("unexpected item[4]: %+v", items[4])
+	if gridItem.DeviceName != "Stromzähler Haus" || gridItem.SuggestedRole != "grid" {
+		t.Fatalf("expected ISO-8859-1 decoded Stromzähler with role=grid, got %+v", gridItem)
+	}
+	if levelItem.DeviceName != "Heizkörper Küche" || levelItem.SuggestedMetric != "level" || levelItem.SuggestedUnit != "%" || levelItem.SuggestedScale != 100.0 {
+		t.Fatalf("expected HmIP LEVEL valve to map to level/%%/scale=100, got %+v", levelItem)
+	}
+	if valveItem.SuggestedMetric != "level" || valveItem.SuggestedUnit != "%" || valveItem.SuggestedScale != 1.0 {
+		t.Fatalf("expected HM VALVE_STATE to map to level/%%/scale=1, got %+v", valveItem)
+	}
+	if svItem.Kind != "sysvar" || svItem.SuggestedRole != "producer" {
+		t.Fatalf("unexpected svItem: %+v", svItem)
 	}
 }

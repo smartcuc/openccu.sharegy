@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/smartcuc/openccu.sharegy/internal/config"
 )
@@ -70,7 +71,7 @@ func New(cfg *config.Config) *Client {
 		password: cfg.CCUPassword,
 		http: &http.Client{
 			Transport: tr,
-			Timeout:   10 * time.Second,
+			Timeout:   25 * time.Second,
 		},
 	}
 }
@@ -104,15 +105,28 @@ func (c *Client) ExecScript(ctx context.Context, script string) (string, error) 
 		return "", fmt.Errorf("rega HTTP %d from %s", resp.StatusCode, c.endpoint)
 	}
 
-	bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, 4*1024*1024))
+	bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, 16*1024*1024))
 	if err != nil {
 		return "", err
 	}
-	body := string(bodyBytes)
+	body := decodeRegaBody(bodyBytes)
 	if idx := strings.LastIndex(body, "<xml>"); idx >= 0 {
 		body = body[:idx]
 	}
 	return strings.TrimSpace(body), nil
+}
+
+// decodeRegaBody converts OpenCCU ISO-8859-1 responses cleanly into UTF-8 while keeping valid UTF-8 untouched.
+func decodeRegaBody(b []byte) string {
+	if utf8.Valid(b) {
+		return string(b)
+	}
+	var sb strings.Builder
+	sb.Grow(len(b) * 2)
+	for _, c := range b {
+		sb.WriteRune(rune(c))
+	}
+	return sb.String()
 }
 
 // Ping verifies OpenCCU ReGaHSS connectivity.
@@ -262,53 +276,57 @@ func (c *Client) SetState(ctx context.Context, kind, address string, on bool) er
 	return nil
 }
 
+var supportedDatapointTypes = map[string]bool{
+	"POWER":                 true,
+	"IEC_POWER":             true,
+	"ENERGY_COUNTER":        true,
+	"IEC_ENERGY_COUNTER":    true,
+	"CURRENT":               true,
+	"VOLTAGE":               true,
+	"ACTUAL_TEMPERATURE":    true,
+	"SET_POINT_TEMPERATURE": true,
+	"TEMPERATURE":           true,
+	"HUMIDITY":              true,
+	"ACTUAL_HUMIDITY":       true,
+	"LEVEL":                 true,
+	"VALVE_STATE":           true,
+	"STATE":                 true,
+	"WINDOW_STATE":          true,
+}
+
 // Discover scans OpenCCU for energy/power/temperature/valve/level/switch datapoints and system variables.
+// Uses exact OpenCCU/XML-API ReGaHSS idioms (oDev.Channels() returns a tab-separated ID string, NOT an enum;
+// oChn.DPs() returns an enum requiring .EnumUsedIDs(); zero unparenthesized ||/&& operators in ReGaScript).
 func (c *Client) Discover(ctx context.Context) ([]DiscoveredItem, error) {
 	script := `
-string devId;
-string chId;
-string dpId;
-foreach(devId, dom.GetObject(ID_DEVICES).EnumUsedIDs()) {
-  object dev = dom.GetObject(devId);
-  if (dev) {
-    string devName = dev.Name();
-    string swAddr = "";
-    foreach(chId, dev.Channels().EnumUsedIDs()) {
-      object ch = dom.GetObject(chId);
-      if (ch && swAddr == "") {
-        string chType = ch.HssType();
-        if (chType == "SWITCH_VIRTUAL_RECEIVER" || chType == "SWITCH") {
-          object sw = ch.DPByHssDP("STATE");
-          if (sw) { swAddr = sw.Name(); }
-        }
-      }
-    }
-    foreach(chId, dev.Channels().EnumUsedIDs()) {
-      object ch = dom.GetObject(chId);
-      if (ch) {
-        string chName = ch.Name();
-        foreach(dpId, ch.DPs().EnumUsedIDs()) {
-          object dp = dom.GetObject(dpId);
-          if (dp) {
-            string dpName = dp.Name();
-            string dpType = dpName.StrValueByIndex(".", 2);
-            if (dpType == "POWER" || dpType == "IEC_POWER" || dpType == "ENERGY_COUNTER" || dpType == "IEC_ENERGY_COUNTER" || dpType == "CURRENT" || dpType == "VOLTAGE" || dpType == "ACTUAL_TEMPERATURE" || dpType == "SET_POINT_TEMPERATURE" || dpType == "TEMPERATURE" || dpType == "HUMIDITY" || dpType == "LEVEL" || dpType == "VALVE_STATE" || dpType == "STATE" || dpType == "WINDOW_STATE") {
-              WriteLine("DP|" # dpName # "|" # devName # "|" # chName # "|" # dpType # "|" # dp.Value() # "|" # swAddr);
-            }
+string sDevId;
+string sChnId;
+string sDPId;
+foreach(sDevId, root.Devices().EnumUsedIDs()) {
+  object oDev = dom.GetObject(sDevId);
+  if (oDev) {
+    string sDevName = oDev.Name();
+    foreach(sChnId, oDev.Channels()) {
+      object oChn = dom.GetObject(sChnId);
+      if (oChn) {
+        string sChnName = oChn.Name();
+        foreach(sDPId, oChn.DPs().EnumUsedIDs()) {
+          object oDP = dom.GetObject(sDPId);
+          if (oDP) {
+            string sDPName = oDP.Name();
+            string sDPType = sDPName.StrValueByIndex(".", 2);
+            WriteLine("DP|" # sDPName # "|" # sDevName # "|" # sChnName # "|" # sDPType # "|" # oDP.Value() # "|" # oDP.Operations());
           }
         }
       }
     }
   }
 }
-string svId;
-foreach(svId, dom.GetObject(ID_SYSTEM_VARIABLES).EnumUsedIDs()) {
-  object sv = dom.GetObject(svId);
-  if (sv) {
-    integer vt = sv.ValueType();
-    if (vt == 2 || vt == 4 || vt == 16) {
-      WriteLine("SV|" # sv.Name() # "|Systemvariable|" # sv.Name() # "|SYSVAR|" # sv.Value() # "|");
-    }
+string sSvId;
+foreach(sSvId, dom.GetObject(ID_SYSTEM_VARIABLES).EnumUsedIDs()) {
+  object oSv = dom.GetObject(sSvId);
+  if (oSv) {
+    WriteLine("SV|" # oSv.Name() # "|Systemvariable|" # oSv.Name() # "|" # oSv.ValueType() # "|" # oSv.Value() # "|");
   }
 }
 `
@@ -317,7 +335,19 @@ foreach(svId, dom.GetObject(ID_SYSTEM_VARIABLES).EnumUsedIDs()) {
 		return nil, err
 	}
 
-	items := make([]DiscoveredItem, 0, 32)
+	type rawDP struct {
+		tag     string
+		addr    string
+		devName string
+		chName  string
+		dpType  string
+		curVal  string
+		extra   string
+	}
+
+	rows := make([]rawDP, 0, 64)
+	deviceSwitchAddr := make(map[string]string)
+
 	for _, line := range strings.Split(raw, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
@@ -327,43 +357,83 @@ foreach(svId, dom.GetObject(ID_SYSTEM_VARIABLES).EnumUsedIDs()) {
 		if len(parts) < 6 {
 			continue
 		}
-		tag := parts[0]
-		addr := strings.TrimSpace(parts[1])
-		devName := strings.TrimSpace(parts[2])
-		chName := strings.TrimSpace(parts[3])
-		dpType := strings.TrimSpace(parts[4])
-		curVal := strings.TrimSpace(parts[5])
-		swAddr := ""
+		r := rawDP{
+			tag:     parts[0],
+			addr:    strings.TrimSpace(parts[1]),
+			devName: strings.TrimSpace(parts[2]),
+			chName:  strings.TrimSpace(parts[3]),
+			dpType:  strings.TrimSpace(parts[4]),
+			curVal:  strings.TrimSpace(parts[5]),
+		}
 		if len(parts) >= 7 {
-			swAddr = strings.TrimSpace(parts[6])
+			r.extra = strings.TrimSpace(parts[6])
 		}
+		rows = append(rows, r)
 
-		kind := "datapoint"
-		if tag == "SV" {
-			kind = "sysvar"
+		// Detect writable actuator STATE channel per device (Homematic OPERATION_WRITE = 2)
+		if r.tag == "DP" && r.dpType == "STATE" && !strings.Contains(r.addr, ":0.") {
+			if ops, err := strconv.Atoi(r.extra); err == nil && (ops&2) != 0 {
+				if _, exists := deviceSwitchAddr[r.devName]; !exists {
+					deviceSwitchAddr[r.devName] = r.addr
+				}
+			}
 		}
+	}
 
-		hintName := devName
-		if kind == "sysvar" {
-			hintName = addr
+	items := make([]DiscoveredItem, 0, 32)
+	for _, r := range rows {
+		if r.tag == "DP" {
+			if !supportedDatapointTypes[r.dpType] {
+				continue
+			}
+			// Skip :0 maintenance channel STATE datapoints
+			if r.dpType == "STATE" && strings.Contains(r.addr, ":0.") {
+				continue
+			}
+			swAddr := ""
+			// Support either direct switch address (legacy/test) or inferred from device writable STATE
+			if strings.Contains(r.extra, ".") {
+				swAddr = r.extra
+			} else if inferred, ok := deviceSwitchAddr[r.devName]; ok {
+				swAddr = inferred
+			}
+			metric, unit, role, scale := suggestMapping(r.devName, r.dpType)
+			ident := slugifyIdentifier(r.devName)
+			items = append(items, DiscoveredItem{
+				Kind:            "datapoint",
+				Address:         r.addr,
+				DeviceName:      r.devName,
+				ChannelName:     r.chName,
+				DatapointType:   r.dpType,
+				CurrentValue:    r.curVal,
+				SuggestedIdent:  ident,
+				SuggestedRole:   role,
+				SuggestedMetric: metric,
+				SuggestedUnit:   unit,
+				SuggestedScale:  scale,
+				SwitchAddress:   swAddr,
+			})
+		} else if r.tag == "SV" {
+			// ValueType 2=logic/bool, 4=float/number, 16=value-list (or "SYSVAR" in mock tests)
+			if r.dpType != "2" && r.dpType != "4" && r.dpType != "16" && r.dpType != "SYSVAR" {
+				continue
+			}
+			metric, unit, role, scale := suggestMapping(r.addr, "SYSVAR")
+			ident := slugifyIdentifier(r.addr)
+			items = append(items, DiscoveredItem{
+				Kind:            "sysvar",
+				Address:         r.addr,
+				DeviceName:      "Systemvariable",
+				ChannelName:     r.addr,
+				DatapointType:   "SYSVAR",
+				CurrentValue:    r.curVal,
+				SuggestedIdent:  ident,
+				SuggestedRole:   role,
+				SuggestedMetric: metric,
+				SuggestedUnit:   unit,
+				SuggestedScale:  scale,
+			})
 		}
-		metric, unit, role, scale := suggestMapping(hintName, dpType)
-		ident := slugifyIdentifier(hintName)
-
-		items = append(items, DiscoveredItem{
-			Kind:            kind,
-			Address:         addr,
-			DeviceName:      devName,
-			ChannelName:     chName,
-			DatapointType:   dpType,
-			CurrentValue:    curVal,
-			SuggestedIdent:  ident,
-			SuggestedRole:   role,
-			SuggestedMetric: metric,
-			SuggestedUnit:   unit,
-			SuggestedScale:  scale,
-			SwitchAddress:   swAddr,
-		})
 	}
 	return items, nil
 }
@@ -396,7 +466,7 @@ func suggestMapping(devName, dpType string) (metric, unit, role string, scale fl
 		return "temperature", "°C", "sensor", 1.0
 	case "SET_POINT_TEMPERATURE":
 		return "target_temperature", "°C", "sensor", 1.0
-	case "HUMIDITY":
+	case "HUMIDITY", "ACTUAL_HUMIDITY":
 		return "humidity", "%", "sensor", 1.0
 	case "LEVEL":
 		// HmIP valve/dimmer level is 0.0 .. 1.0 -> scale x100 to 0 .. 100 %
