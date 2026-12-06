@@ -85,7 +85,8 @@ jobs:
           /tmp/e2e_sharegy/root/usr/local/addons/sharegy/bin/sharegy-openccu -config /tmp/e2e_sharegy/cfg.json &
           DAEMON_PID=$!
           sleep 1
-          QUERY_STRING="ep=status" REQUEST_METHOD="GET" tclsh /tmp/e2e_sharegy/root/usr/local/addons/sharegy/www/api.cgi | grep -F '"version":"1.0.6"'
+          EXPECTED_VER="$(tr -d ' \r\n' < addon/VERSION)"
+          QUERY_STRING="ep=status" REQUEST_METHOD="GET" tclsh /tmp/e2e_sharegy/root/usr/local/addons/sharegy/www/api.cgi | grep -F "\"version\":\"${EXPECTED_VER}\""
           BODY='{"home_token":"tok_e2e_123","poll_interval_sec":10,"mappings":[]}'
           printf '%s' "$BODY" | QUERY_STRING="ep=config" REQUEST_METHOD="POST" CONTENT_LENGTH="${#BODY}" tclsh /tmp/e2e_sharegy/root/usr/local/addons/sharegy/www/api.cgi | grep -F '"status":"saved"'
           kill "$DAEMON_PID" || true
