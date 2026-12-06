@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sharegy OpenCCU WSS Client</title>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f1f5f9; display: flex; min-height: 100vh; align-items: center; justify-content: center; padding: 20px; }
+    .box { max-width: 480px; background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 24px; text-align: center; }
+    a { color: #818cf8; font-weight: 700; }
+    .muted { color: #94a3b8; font-size: 0.85rem; margin-top: 12px; }
+  </style>
+  <script>
+    (function () {
+      var target = "http://" + window.location.hostname + ":8789/";
+      window.__sharegyTarget = target;
+      window.location.replace(target);
+    })();
+  </script>
+</head>
+<body>
+  <div class="box">
+    <h2>⚡ Sharegy OpenCCU WSS Client</h2>
+    <p>Weiterleitung zur Sharegy WebUI auf Port <strong>8789</strong>…</p>
+    <p><a id="lnk" href="#">WebUI jetzt öffnen</a></p>
+    <p class="muted">Falls die Seite nicht lädt, prüfe bitte unter <em>OpenCCU → Systemsteuerung → Firewall konfigurieren</em>, ob Port <code>8789</code> im LAN erreichbar ist.</p>
+  </div>
+  <script>
+    var l = document.getElementById("lnk");
+    if (l && window.__sharegyTarget) { l.href = window.__sharegyTarget; l.textContent = window.__sharegyTarget; }
+  </script>
+</body>
+</html>

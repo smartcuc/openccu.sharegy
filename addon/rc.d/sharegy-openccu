@@ -7,7 +7,7 @@ BIN="${ADDON_DIR}/bin/sharegy-openccu"
 CFG="${ADDON_DIR}/config/config.json"
 PIDFILE="/var/run/sharegy-openccu.pid"
 LOGFILE="/var/log/sharegy-openccu.log"
-VERSION="$(cat "${ADDON_DIR}/VERSION" 2>/dev/null || echo '1.0.3')"
+VERSION="$(cat "${ADDON_DIR}/VERSION" 2>/dev/null || echo '1.0.4')"
 
 is_running() {
   [ -f "${PIDFILE}" ] && kill -0 "$(cat "${PIDFILE}")" 2>/dev/null
@@ -55,13 +55,13 @@ case "$1" in
     echo "Name: Sharegy WSS"
     echo "Version: ${VERSION}"
     echo "Operations: uninstall restart"
-    echo "Config-Url: /addons/sharegy/index.cgi"
+    echo "Config-Url: /addons/sharegy/index.html"
     echo "Update: /addons/sharegy/update-check.cgi"
     ;;
   uninstall)
     "$0" stop
     rm -rf "${ADDON_DIR}"
-    rm -f "/usr/local/etc/config/addons/www/${ADDON_NAME}"
+    rm -rf "/usr/local/etc/config/addons/www/${ADDON_NAME}"
     rm -f "/usr/local/etc/config/rc.d/sharegy-openccu"
     if command -v tclsh >/dev/null 2>&1 && [ -f "/usr/local/etc/config/hm_addons.cfg" ]; then
       tclsh <<'EOF' || true

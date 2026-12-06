@@ -1,44 +1,51 @@
-#!/bin/sh
-# OpenCCU / RaspberryMatic Update-Check & Auto-Arch Download CGI for Sharegy WSS Client
-# Supports strictly: default (returns latest version text/plain) and cmd=download (redirects to matching arch .tar.gz).
+#!/bin/tclsh
+# OpenCCU / RaspberryMatic Native Tcl Update-Check & Auto-Arch Download CGI for Sharegy WSS Client
+# Hardened: only checks QUERY_STRING for cmd=download.
 
-REPO="smartcuc/openccu.sharegy"
-LOCAL_VERSION="$(cat /usr/local/addons/sharegy/VERSION 2>/dev/null | tr -d '[:space:]')"
-[ -z "${LOCAL_VERSION}" ] && LOCAL_VERSION="1.0.3"
+set repo "smartcuc/openccu.sharegy"
+set local_ver "1.0.4"
+catch {
+  set fd [open "/usr/local/addons/sharegy/VERSION" r]
+  set v [string trim [read $fd]]
+  close $fd
+  if {$v ne ""} { set local_ver $v }
+}
 
-# Fetch latest release tag via GitHub /releases/latest redirect (no API rate-limit)
-LATEST_URL="$(curl -fsSLI -m 6 -o /dev/null -w '%{url_effective}' "https://github.com/${REPO}/releases/latest" 2>/dev/null || true)"
-LATEST_TAG="${LATEST_URL##*/}"
-LATEST_VER="${LATEST_TAG#v}"
+set latest_ver $local_ver
+set latest_tag "v$local_ver"
+catch {
+  set eff_url [string trim [exec curl -fsSLI -m 6 -o /dev/null -w "%{url_effective}" "https://github.com/$repo/releases/latest"]]
+  set tag [lindex [split $eff_url "/"] end]
+  set ver [string trimleft $tag "v"]
+  if {[regexp {^[0-9]+\.[0-9]+} $ver]} {
+    set latest_ver $ver
+    set latest_tag $tag
+  }
+}
 
-case "${LATEST_VER}" in
-  [0-9]*.[0-9]*) ;;
-  *) LATEST_VER="${LOCAL_VERSION}"; LATEST_TAG="v${LOCAL_VERSION}" ;;
-esac
+set qs ""
+if {[info exists env(QUERY_STRING)]} { set qs $env(QUERY_STRING) }
+set is_download [expr {[string first "&cmd=download&" "&${qs}&"] >= 0}]
 
-# Strict query check: only recognize cmd=download (hardened against arbitrary query injection)
-IS_DOWNLOAD=0
-case "&${QUERY_STRING}&" in
-  *"&cmd=download&"*) IS_DOWNLOAD=1 ;;
-esac
-
-if [ "${IS_DOWNLOAD}" -eq 1 ]; then
-  UNAME_M="$(uname -m 2>/dev/null || echo x86_64)"
-  case "${UNAME_M}" in
-    x86_64|amd64) ARCH="amd64" ;;
-    aarch64|arm64) ARCH="arm64" ;;
-    armv*) ARCH="armv7" ;;
-    *) ARCH="amd64" ;;
-  esac
-  DL_URL="https://github.com/${REPO}/releases/download/${LATEST_TAG}/sharegy-openccu-${LATEST_VER}-${ARCH}.tar.gz"
-  echo "Status: 302 Found"
-  echo "Location: ${DL_URL}"
-  echo "Content-Type: text/html; charset=utf-8"
-  echo ""
-  echo "<!doctype html><html><head><meta http-equiv=\"refresh\" content=\"0;url=${DL_URL}\"></head><body>Downloading <a href=\"${DL_URL}\">sharegy-openccu-${LATEST_VER}-${ARCH}.tar.gz</a>...</body></html>"
-else
-  echo "Content-Type: text/plain; charset=utf-8"
-  echo "Cache-Control: no-store"
-  echo ""
-  echo "${LATEST_VER}"
-fi
+if {$is_download} {
+  set arch "amd64"
+  catch {
+    set m [string trim [exec uname -m]]
+    if {$m eq "aarch64" || $m eq "arm64"} {
+      set arch "arm64"
+    } elseif {[string match "armv*" $m]} {
+      set arch "armv7"
+    }
+  }
+  set dl_url "https://github.com/$repo/releases/download/$latest_tag/sharegy-openccu-$latest_ver-$arch.tar.gz"
+  puts "Status: 302 Found"
+  puts "Location: $dl_url"
+  puts "Content-Type: text/html; charset=utf-8"
+  puts ""
+  puts "<!doctype html><html><head><meta http-equiv=\"refresh\" content=\"0;url=$dl_url\"></head><body>Downloading <a href=\"$dl_url\">sharegy-openccu-$latest_ver-$arch.tar.gz</a>...</body></html>"
+} else {
+  puts "Content-Type: text/plain; charset=utf-8"
+  puts "Cache-Control: no-store"
+  puts ""
+  puts $latest_ver
+}

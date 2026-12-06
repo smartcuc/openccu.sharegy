@@ -5,7 +5,7 @@ set -e
 ADDON_NAME="sharegy"
 ADDON_DIR="/usr/local/addons/${ADDON_NAME}"
 RCD_TARGET="/usr/local/etc/config/rc.d/sharegy-openccu"
-WWW_LINK="/usr/local/etc/config/addons/www/${ADDON_NAME}"
+WWW_DIR="/usr/local/etc/config/addons/www/${ADDON_NAME}"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 echo "Installing Sharegy OpenCCU WSS Client..."
@@ -16,16 +16,23 @@ if [ -x "${RCD_TARGET}" ]; then
 fi
 
 # Preserve existing config & offline buffer on upgrade
-mkdir -p "${ADDON_DIR}/bin" "${ADDON_DIR}/config" "${ADDON_DIR}/data" "${ADDON_DIR}/www"
+mkdir -p "${ADDON_DIR}/bin" "${ADDON_DIR}/config" "${ADDON_DIR}/data"
 
-# Copy binary & assets
+# Copy binary & version
 cp -f "${SCRIPT_DIR}/root/usr/local/addons/sharegy/bin/sharegy-openccu" "${ADDON_DIR}/bin/sharegy-openccu"
 chmod 755 "${ADDON_DIR}/bin/sharegy-openccu"
-
 cp -f "${SCRIPT_DIR}/root/usr/local/addons/sharegy/VERSION" "${ADDON_DIR}/VERSION"
-cp -f "${SCRIPT_DIR}/root/usr/local/addons/sharegy/www/index.cgi" "${ADDON_DIR}/www/index.cgi"
-cp -f "${SCRIPT_DIR}/root/usr/local/addons/sharegy/www/update-check.cgi" "${ADDON_DIR}/www/update-check.cgi"
-chmod 755 "${ADDON_DIR}/www/index.cgi" "${ADDON_DIR}/www/update-check.cgi"
+
+# Install WebUI entry files directly under /usr/local/etc/config/addons/www/sharegy (real directory, no symlinks)
+if [ -L "${WWW_DIR}" ]; then
+  rm -f "${WWW_DIR}"
+fi
+mkdir -p "${WWW_DIR}"
+rm -f "${WWW_DIR}/index.cgi"
+cp -f "${SCRIPT_DIR}/root/usr/local/addons/sharegy/www/index.html" "${WWW_DIR}/index.html"
+cp -f "${SCRIPT_DIR}/root/usr/local/addons/sharegy/www/update-check.cgi" "${WWW_DIR}/update-check.cgi"
+chmod 644 "${WWW_DIR}/index.html"
+chmod 755 "${WWW_DIR}/update-check.cgi"
 
 # Install default config only if none exists yet
 if [ ! -f "${ADDON_DIR}/config/config.json" ] && [ -f "${SCRIPT_DIR}/root/usr/local/addons/sharegy/config/config.json.example" ]; then
@@ -38,11 +45,7 @@ mkdir -p /usr/local/etc/config/rc.d
 cp -f "${SCRIPT_DIR}/rc.d/sharegy-openccu" "${RCD_TARGET}"
 chmod 755 "${RCD_TARGET}"
 
-# Expose WebUI entry link under /addons/sharegy/
-mkdir -p /usr/local/etc/config/addons/www
-ln -snf "${ADDON_DIR}/www" "${WWW_LINK}"
-
-# Register Add-on in OpenCCU WebUI Systemsteuerung using the exact flat Tcl `array get` format
+# Register Add-on in OpenCCU WebUI Systemsteuerung using exact flat Tcl `array get` format (quote-free HTML)
 if command -v tclsh >/dev/null 2>&1; then
   tclsh <<'EOF'
     set cfgFile "/usr/local/etc/config/hm_addons.cfg"
@@ -51,7 +54,6 @@ if command -v tclsh >/dev/null 2>&1; then
       set fd [open $cfgFile r]
       set raw [string trim [read $fd]]
       close $fd
-      # Preserve existing valid addons; auto-repair legacy broken `set ADDONS(...)` lines if present
       if {$raw ne "" && ![string match "set ADDONS(*" $raw]} {
         if {[catch {array set addons $raw} err]} {
           puts stderr "Warning: resetting malformed hm_addons.cfg ($err)"
@@ -63,7 +65,7 @@ if command -v tclsh >/dev/null 2>&1; then
     set addons(sharegy) [list \
       ID sharegy \
       CONFIG_NAME {Sharegy WSS} \
-      CONFIG_URL {/addons/sharegy/index.cgi} \
+      CONFIG_URL {/addons/sharegy/index.html} \
       CONFIG_DESCRIPTION [list \
         de {<li>Sharegy WSS Telemetrie &amp; bidirektionale EMS-Anbindung</li>} \
         en {<li>Sharegy WSS telemetry &amp; bidirectional EMS bridge</li>} \

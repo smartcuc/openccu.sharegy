@@ -37,16 +37,16 @@ build_arch() {
   # Ensure Unix LF line endings on shell scripts so BusyBox /bin/sh on OpenCCU never fails on CRLF
   tr -d '\r' < "${ROOT_DIR}/addon/update_script" > "${stage}/update_script"
   tr -d '\r' < "${ROOT_DIR}/addon/rc.d/sharegy-openccu" > "${stage}/rc.d/sharegy-openccu"
-  tr -d '\r' < "${ROOT_DIR}/addon/www/index.cgi" > "${stage}/root/usr/local/addons/sharegy/www/index.cgi"
+  tr -d '\r' < "${ROOT_DIR}/addon/www/index.html" > "${stage}/root/usr/local/addons/sharegy/www/index.html"
   tr -d '\r' < "${ROOT_DIR}/addon/www/update-check.cgi" > "${stage}/root/usr/local/addons/sharegy/www/update-check.cgi"
   cp "${ROOT_DIR}/addon/VERSION" "${stage}/root/usr/local/addons/sharegy/VERSION"
   cp "${ROOT_DIR}/addon/config.json.example" "${stage}/root/usr/local/addons/sharegy/config/config.json.example"
 
   chmod 755 "${stage}/update_script" \
             "${stage}/rc.d/sharegy-openccu" \
-            "${stage}/root/usr/local/addons/sharegy/www/index.cgi" \
             "${stage}/root/usr/local/addons/sharegy/www/update-check.cgi" \
             "${stage}/root/usr/local/addons/sharegy/bin/sharegy-openccu"
+  chmod 644 "${stage}/root/usr/local/addons/sharegy/www/index.html"
 
   local out_tar="${DIST_DIR}/sharegy-openccu-${VERSION}-${label}.tar.gz"
   tar --owner=0 --group=0 -czf "${out_tar}" -C "${stage}" .

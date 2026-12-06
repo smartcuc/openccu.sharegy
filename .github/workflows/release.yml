@@ -72,6 +72,8 @@ jobs:
           }
           puts "OK: hm_addons.cfg Tcl array format & JS-safety verified!"
           EOF
+          tclsh addon/www/update-check.cgi | grep -E '^[0-9]+\.[0-9]+'
+          QUERY_STRING="cmd=download" tclsh addon/www/update-check.cgi | grep -F 'Location: https://github.com/smartcuc/openccu.sharegy/releases/download/'
 
       - name: Cross-compile & package OpenCCU Add-ons (arm64, armv7, amd64)
         run: bash scripts/build-addon.sh
