@@ -69,7 +69,7 @@
           <option value="de">Deutsch (DE)</option>
         </select>
         <button class="sec" id="btn-test-ccu" data-i18n="test_ccu">Test OpenCCU</button>
-        <button id="btn-discover" data-i18n="discover">Auto-Discover Devices</button>
+        <button id="btn-discover" data-i18n="discover">Discover Devices</button>
       </div>
     </header>
 
@@ -166,11 +166,14 @@
   <div class="modal-bg" id="disc-modal">
     <div class="modal" role="dialog" aria-modal="true">
       <div class="modal-hd">
-        <strong data-i18n="disc_title">OpenCCU Auto-Discovery (HmIP / HM / SysVars)</strong>
+        <strong data-i18n="disc_title">OpenCCU Devices (HmIP / HM / SysVars)</strong>
         <button class="close-x" id="disc-close-x" aria-label="Close">✕</button>
       </div>
       <div class="modal-bd">
-        <div id="disc-status" style="margin-bottom:10px;color:var(--muted);font-size:0.85rem;"></div>
+        <div style="display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap;">
+          <input type="text" id="disc-filter" placeholder="Filter (z.B. Ventil, LEVEL, POWER, Temp...)" style="flex:1;min-width:200px;" />
+          <div id="disc-status" style="color:var(--muted);font-size:0.85rem;"></div>
+        </div>
         <div class="tbl-wrap">
           <table>
             <thead><tr><th>Device / Channel</th><th>Address</th><th>Type</th><th>Value</th><th></th></tr></thead>
@@ -189,24 +192,24 @@
   <script>
     const I18N = {
       en: {
-        test_ccu: "Test OpenCCU", discover: "Auto-Discover Devices",
+        test_ccu: "Test OpenCCU", discover: "Discover Devices",
         kpi_frames: "Frames Sent", kpi_buffer: "Offline Buffer", kpi_cmds: "Commands Executed", kpi_sync: "Last Sync",
         sec_conn: "Sharegy Cloud WSS & OpenCCU Connection", lbl_ws_url: "Sharegy WSS URL",
         lbl_token: "Sharegy Home Token (or full WSS URL)", lbl_poll: "Poll Interval (seconds)",
         lbl_ccu_host: "OpenCCU Host", lbl_ccu_port: "ReGaHSS Port", lbl_ccu_user: "OpenCCU User (optional)",
         lbl_ccu_pass: "OpenCCU Password (optional)", lbl_bidir: "Enable Bidirectional Control (only whitelisted Writable actors)",
         save_btn: "Save & Reconnect", sec_mappings: "Datapoint & System Variable Mappings", add_row: "+ Add Mapping",
-        sec_live: "Live Readings & Logs", disc_title: "OpenCCU Auto-Discovery (HmIP / HM / SysVars)", cancel: "Cancel"
+        sec_live: "Live Readings & Logs", disc_title: "OpenCCU Devices (HmIP / HM / SysVars)", cancel: "Cancel"
       },
       de: {
-        test_ccu: "OpenCCU testen", discover: "Geräte automatisch erkennen",
+        test_ccu: "OpenCCU testen", discover: "Geräte erkennen",
         kpi_frames: "Gesendete Pakete", kpi_buffer: "Offline-Puffer", kpi_cmds: "Ausgeführte Befehle", kpi_sync: "Letzter Sync",
         sec_conn: "Sharegy Cloud WSS & OpenCCU Verbindung", lbl_ws_url: "Sharegy WSS-URL",
         lbl_token: "Sharegy Home-Token (oder volle WSS-URL)", lbl_poll: "Abfrageintervall (Sekunden)",
         lbl_ccu_host: "OpenCCU Host", lbl_ccu_port: "ReGaHSS Port", lbl_ccu_user: "OpenCCU Benutzer (optional)",
         lbl_ccu_pass: "OpenCCU Passwort (optional)", lbl_bidir: "Bidirektionale Steuerung aktivieren (nur freigegebene Aktoren)",
         save_btn: "Speichern & Neu verbinden", sec_mappings: "Datenpunkt- & Systemvariablen-Zuordnungen", add_row: "+ Zuordnung hinzufügen",
-        sec_live: "Live-Messwerte & Protokoll", disc_title: "OpenCCU Geräte-Erkennung (HmIP / HM / SysVars)", cancel: "Abbrechen"
+        sec_live: "Live-Messwerte & Protokoll", disc_title: "OpenCCU Geräte erkennen (HmIP / HM / SysVars)", cancel: "Abbrechen"
       }
     };
 
@@ -255,7 +258,7 @@
             ${["grid","producer","battery","consumer","sensor"].map(r=>`<option value="${r}" ${m.role===r?"selected":""}>${r}</option>`).join("")}
           </select></td>
           <td><select data-f="metric" data-i="${idx}">
-            ${["power","energy","voltage","current","temperature","soc","relay_state"].map(r=>`<option value="${r}" ${m.metric===r?"selected":""}>${r}</option>`).join("")}
+            ${["power","energy","voltage","current","temperature","target_temperature","humidity","level","soc","relay_state"].map(r=>`<option value="${r}" ${m.metric===r?"selected":""}>${r}</option>`).join("")}
           </select></td>
           <td><input type="text" style="width:62px" value="${esc(m.unit)}" data-f="unit" data-i="${idx}" /></td>
           <td><input type="number" step="0.001" style="width:78px" value="${m.scale ?? 1}" data-f="scale" data-i="${idx}" /></td>
@@ -359,43 +362,64 @@
     document.getElementById("disc-modal").addEventListener("click", e => { if (e.target.id === "disc-modal") closeDiscModal(); });
     window.addEventListener("keydown", e => { if (e.key === "Escape") closeDiscModal(); });
 
+    let discoveredItems = [];
+
+    function renderDiscovered(filterText) {
+      const q = (filterText || "").toLowerCase().trim();
+      const tb = document.getElementById("disc-body");
+      tb.innerHTML = "";
+      const filtered = discoveredItems.filter(item => {
+        if (!q) return true;
+        return (
+          (item.device_name || "").toLowerCase().includes(q) ||
+          (item.channel_name || "").toLowerCase().includes(q) ||
+          (item.address || "").toLowerCase().includes(q) ||
+          (item.datapoint_type || "").toLowerCase().includes(q)
+        );
+      });
+      document.getElementById("disc-status").textContent = `${filtered.length} / ${discoveredItems.length}`;
+      filtered.forEach(item => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>${esc(item.device_name)}</strong><br/><span style="color:var(--muted);font-size:0.74rem">${esc(item.channel_name)}</span></td>
+          <td style="font-family:monospace;font-size:0.74rem">${esc(item.address)}</td>
+          <td>${esc(item.datapoint_type)}</td>
+          <td>${esc(item.current_value)}</td>
+          <td><button class="sec">+ Add</button></td>
+        `;
+        tr.querySelector("button").addEventListener("click", () => {
+          currentConfig.mappings.push({
+            kind: item.kind,
+            address: item.address,
+            identifier: item.suggested_identifier,
+            role: item.suggested_role,
+            metric: item.suggested_metric,
+            unit: item.suggested_unit,
+            scale: item.suggested_scale || 1.0,
+            switch_address: item.switch_address || "",
+            writable: false,
+            enabled: true
+          });
+          renderMappings();
+          showToast("Added " + item.suggested_identifier + " (" + item.suggested_metric + ") — click Save & Reconnect.");
+        });
+        tb.appendChild(tr);
+      });
+    }
+
+    document.getElementById("disc-filter").addEventListener("input", e => renderDiscovered(e.target.value));
+
     document.getElementById("btn-discover").addEventListener("click", async () => {
       document.getElementById("disc-modal").classList.add("open");
+      document.getElementById("disc-filter").value = "";
       document.getElementById("disc-status").textContent = "Scanning OpenCCU ReGaHSS...";
       document.getElementById("disc-body").innerHTML = "";
       try {
         const res = await fetch(apiUrl("discover"));
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Discovery failed");
-        document.getElementById("disc-status").textContent = `Found ${data.count} datapoints / system variables.`;
-        const tb = document.getElementById("disc-body");
-        (data.items || []).forEach(item => {
-          const tr = document.createElement("tr");
-          tr.innerHTML = `
-            <td><strong>${esc(item.device_name)}</strong><br/><span style="color:var(--muted);font-size:0.74rem">${esc(item.channel_name)}</span></td>
-            <td style="font-family:monospace;font-size:0.74rem">${esc(item.address)}</td>
-            <td>${esc(item.datapoint_type)}</td>
-            <td>${esc(item.current_value)}</td>
-            <td><button class="sec">+ Add</button></td>
-          `;
-          tr.querySelector("button").addEventListener("click", () => {
-            currentConfig.mappings.push({
-              kind: item.kind,
-              address: item.address,
-              identifier: item.suggested_identifier,
-              role: item.suggested_role,
-              metric: item.suggested_metric,
-              unit: item.suggested_unit,
-              scale: 1.0,
-              switch_address: item.switch_address || "",
-              writable: false,
-              enabled: true
-            });
-            renderMappings();
-            showToast("Added " + item.suggested_identifier + " — click Save & Reconnect.");
-          });
-          tb.appendChild(tr);
-        });
+        discoveredItems = data.items || [];
+        renderDiscovered("");
       } catch (err) {
         document.getElementById("disc-status").textContent = "Error: " + err.message;
       }

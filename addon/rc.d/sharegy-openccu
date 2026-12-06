@@ -7,7 +7,7 @@ BIN="${ADDON_DIR}/bin/sharegy-openccu"
 CFG="${ADDON_DIR}/config/config.json"
 PIDFILE="/var/run/sharegy-openccu.pid"
 LOGFILE="/var/log/sharegy-openccu.log"
-VERSION="$(cat "${ADDON_DIR}/VERSION" 2>/dev/null || echo '1.0.5')"
+VERSION="$(cat "${ADDON_DIR}/VERSION" 2>/dev/null || echo '1.0.6')"
 
 is_running() {
   [ -f "${PIDFILE}" ] && kill -0 "$(cat "${PIDFILE}")" 2>/dev/null

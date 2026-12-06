@@ -25,17 +25,18 @@ type Client struct {
 
 // DiscoveredItem represents a Homematic/HmIP datapoint or SysVar found on OpenCCU.
 type DiscoveredItem struct {
-	Kind           string `json:"kind"` // "datapoint" or "sysvar"
-	Address        string `json:"address"`
-	DeviceName     string `json:"device_name"`
-	ChannelName    string `json:"channel_name"`
-	DatapointType  string `json:"datapoint_type"`
-	CurrentValue   string `json:"current_value"`
-	SuggestedIdent string `json:"suggested_identifier"`
-	SuggestedRole  string `json:"suggested_role"`
-	SuggestedMetric string `json:"suggested_metric"`
-	SuggestedUnit  string `json:"suggested_unit"`
-	SwitchAddress  string `json:"switch_address,omitempty"`
+	Kind            string  `json:"kind"` // "datapoint" or "sysvar"
+	Address         string  `json:"address"`
+	DeviceName      string  `json:"device_name"`
+	ChannelName     string  `json:"channel_name"`
+	DatapointType   string  `json:"datapoint_type"`
+	CurrentValue    string  `json:"current_value"`
+	SuggestedIdent  string  `json:"suggested_identifier"`
+	SuggestedRole   string  `json:"suggested_role"`
+	SuggestedMetric string  `json:"suggested_metric"`
+	SuggestedUnit   string  `json:"suggested_unit"`
+	SuggestedScale  float64 `json:"suggested_scale"`
+	SwitchAddress   string  `json:"switch_address,omitempty"`
 }
 
 // ReadResult holds one raw value returned by a batch ReGa read.
@@ -261,35 +262,38 @@ func (c *Client) SetState(ctx context.Context, kind, address string, on bool) er
 	return nil
 }
 
-// Discover scans OpenCCU for energy/power/temperature/switch datapoints and system variables.
+// Discover scans OpenCCU for energy/power/temperature/valve/level/switch datapoints and system variables.
 func (c *Client) Discover(ctx context.Context) ([]DiscoveredItem, error) {
 	script := `
 string devId;
+string chId;
+string dpId;
 foreach(devId, dom.GetObject(ID_DEVICES).EnumUsedIDs()) {
   object dev = dom.GetObject(devId);
   if (dev) {
     string devName = dev.Name();
-    string chId;
     string swAddr = "";
-    foreach(chId, dev.Channels()) {
+    foreach(chId, dev.Channels().EnumUsedIDs()) {
       object ch = dom.GetObject(chId);
-      if (ch) {
-        object sw = ch.DPByHssDP("STATE");
-        if (sw && swAddr == "" && (ch.HssType() == "SWITCH_VIRTUAL_RECEIVER" || ch.HssType() == "SWITCH")) {
-          swAddr = sw.Name();
+      if (ch && swAddr == "") {
+        string chType = ch.HssType();
+        if (chType == "SWITCH_VIRTUAL_RECEIVER" || chType == "SWITCH") {
+          object sw = ch.DPByHssDP("STATE");
+          if (sw) { swAddr = sw.Name(); }
         }
       }
     }
-    foreach(chId, dev.Channels()) {
+    foreach(chId, dev.Channels().EnumUsedIDs()) {
       object ch = dom.GetObject(chId);
       if (ch) {
-        string dpId;
-        foreach(dpId, ch.DPs()) {
+        string chName = ch.Name();
+        foreach(dpId, ch.DPs().EnumUsedIDs()) {
           object dp = dom.GetObject(dpId);
           if (dp) {
-            string dpType = dp.HssType();
-            if (dpType == "POWER" || dpType == "IEC_POWER" || dpType == "ENERGY_COUNTER" || dpType == "IEC_ENERGY_COUNTER" || dpType == "CURRENT" || dpType == "VOLTAGE" || dpType == "ACTUAL_TEMPERATURE" || dpType == "TEMPERATURE" || dpType == "STATE") {
-              WriteLine("DP|" # dp.Name() # "|" # devName # "|" # ch.Name() # "|" # dpType # "|" # dp.Value() # "|" # swAddr);
+            string dpName = dp.Name();
+            string dpType = dpName.StrValueByIndex(".", 2);
+            if (dpType == "POWER" || dpType == "IEC_POWER" || dpType == "ENERGY_COUNTER" || dpType == "IEC_ENERGY_COUNTER" || dpType == "CURRENT" || dpType == "VOLTAGE" || dpType == "ACTUAL_TEMPERATURE" || dpType == "SET_POINT_TEMPERATURE" || dpType == "TEMPERATURE" || dpType == "HUMIDITY" || dpType == "LEVEL" || dpType == "VALVE_STATE" || dpType == "STATE" || dpType == "WINDOW_STATE") {
+              WriteLine("DP|" # dpName # "|" # devName # "|" # chName # "|" # dpType # "|" # dp.Value() # "|" # swAddr);
             }
           }
         }
@@ -302,7 +306,7 @@ foreach(svId, dom.GetObject(ID_SYSTEM_VARIABLES).EnumUsedIDs()) {
   object sv = dom.GetObject(svId);
   if (sv) {
     integer vt = sv.ValueType();
-    if (vt == ivtFloat || vt == ivtInteger || vt == ivtBinary) {
+    if (vt == 2 || vt == 4 || vt == 16) {
       WriteLine("SV|" # sv.Name() # "|Systemvariable|" # sv.Name() # "|SYSVAR|" # sv.Value() # "|");
     }
   }
@@ -343,7 +347,7 @@ foreach(svId, dom.GetObject(ID_SYSTEM_VARIABLES).EnumUsedIDs()) {
 		if kind == "sysvar" {
 			hintName = addr
 		}
-		metric, unit, role := suggestMapping(hintName, dpType)
+		metric, unit, role, scale := suggestMapping(hintName, dpType)
 		ident := slugifyIdentifier(hintName)
 
 		items = append(items, DiscoveredItem{
@@ -357,15 +361,17 @@ foreach(svId, dom.GetObject(ID_SYSTEM_VARIABLES).EnumUsedIDs()) {
 			SuggestedRole:   role,
 			SuggestedMetric: metric,
 			SuggestedUnit:   unit,
+			SuggestedScale:  scale,
 			SwitchAddress:   swAddr,
 		})
 	}
 	return items, nil
 }
 
-func suggestMapping(devName, dpType string) (metric, unit, role string) {
+func suggestMapping(devName, dpType string) (metric, unit, role string, scale float64) {
 	lowName := strings.ToLower(devName)
 	role = "consumer"
+	scale = 1.0
 	switch {
 	case strings.Contains(lowName, "grid") || strings.Contains(lowName, "netz") || strings.Contains(lowName, "zähler") || strings.Contains(lowName, "zaehler") || strings.Contains(lowName, "stromz"):
 		role = "grid"
@@ -377,25 +383,40 @@ func suggestMapping(devName, dpType string) (metric, unit, role string) {
 
 	switch dpType {
 	case "POWER", "IEC_POWER":
-		return "power", "W", role
-	case "ENERGY_COUNTER", "IEC_ENERGY_COUNTER":
-		return "energy", "kWh", role
+		return "power", "W", role, 1.0
+	case "ENERGY_COUNTER":
+		return "energy", "kWh", role, 0.001
+	case "IEC_ENERGY_COUNTER":
+		return "energy", "kWh", role, 1.0
 	case "VOLTAGE":
-		return "voltage", "V", role
+		return "voltage", "V", role, 1.0
 	case "CURRENT":
-		return "current", "A", role
+		return "current", "A", role, 1.0
 	case "ACTUAL_TEMPERATURE", "TEMPERATURE":
-		return "temperature", "°C", "sensor"
-	case "STATE":
-		return "relay_state", "", role
+		return "temperature", "°C", "sensor", 1.0
+	case "SET_POINT_TEMPERATURE":
+		return "target_temperature", "°C", "sensor", 1.0
+	case "HUMIDITY":
+		return "humidity", "%", "sensor", 1.0
+	case "LEVEL":
+		// HmIP valve/dimmer level is 0.0 .. 1.0 -> scale x100 to 0 .. 100 %
+		return "level", "%", "sensor", 100.0
+	case "VALVE_STATE":
+		// Classic HM valve state is already 0 .. 99 %
+		return "level", "%", "sensor", 1.0
+	case "STATE", "WINDOW_STATE":
+		return "relay_state", "", role, 1.0
 	default:
+		if strings.Contains(lowName, "ventil") || strings.Contains(lowName, "level") {
+			return "level", "%", "sensor", 1.0
+		}
 		if strings.Contains(lowName, "temp") {
-			return "temperature", "°C", "sensor"
+			return "temperature", "°C", "sensor", 1.0
 		}
 		if strings.Contains(lowName, "soc") {
-			return "soc", "%", "battery"
+			return "soc", "%", "battery", 1.0
 		}
-		return "power", "W", role
+		return "power", "W", role, 1.0
 	}
 }
 

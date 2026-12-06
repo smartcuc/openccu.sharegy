@@ -102,6 +102,8 @@ func TestDiscoverParsing(t *testing.T) {
 		_, _ = w.Write([]byte(
 			"DP|HmIP-RF.0001D3C99C1234:6.POWER|Waschmaschine|Waschmaschine:6|POWER|12.4|HmIP-RF.0001D3C99C1234:3.STATE\n" +
 				"DP|HmIP-RF.003FA0C9900001:2.IEC_POWER|Stromzähler Haus|Stromzähler:2|IEC_POWER|485.0|\n" +
+				"DP|HmIP-RF.000A1234567890:1.LEVEL|Heizkörper Wohnzimmer|Wohnzimmer:1|LEVEL|0.45|\n" +
+				"DP|BidCos-RF.OEQ0123456:4.VALVE_STATE|Thermostat Bad|Bad:4|VALVE_STATE|62|\n" +
 				"SV|PV_Leistung|Systemvariable|PV_Leistung|SYSVAR|3120.5|\n" +
 				"<xml></xml>",
 		))
@@ -112,8 +114,8 @@ func TestDiscoverParsing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Discover failed: %v", err)
 	}
-	if len(items) != 3 {
-		t.Fatalf("expected 3 items, got %d", len(items))
+	if len(items) != 5 {
+		t.Fatalf("expected 5 items, got %d", len(items))
 	}
 	if items[0].SwitchAddress != "HmIP-RF.0001D3C99C1234:3.STATE" || items[0].SuggestedMetric != "power" {
 		t.Fatalf("unexpected item[0]: %+v", items[0])
@@ -121,7 +123,13 @@ func TestDiscoverParsing(t *testing.T) {
 	if items[1].SuggestedRole != "grid" {
 		t.Fatalf("expected Stromzähler to map to role=grid, got %s", items[1].SuggestedRole)
 	}
-	if items[2].Kind != "sysvar" || items[2].SuggestedRole != "producer" {
-		t.Fatalf("unexpected item[2]: %+v", items[2])
+	if items[2].SuggestedMetric != "level" || items[2].SuggestedUnit != "%" || items[2].SuggestedScale != 100.0 {
+		t.Fatalf("expected HmIP LEVEL valve to map to level/%%/scale=100, got %+v", items[2])
+	}
+	if items[3].SuggestedMetric != "level" || items[3].SuggestedUnit != "%" || items[3].SuggestedScale != 1.0 {
+		t.Fatalf("expected HM VALVE_STATE to map to level/%%/scale=1, got %+v", items[3])
+	}
+	if items[4].Kind != "sysvar" || items[4].SuggestedRole != "producer" {
+		t.Fatalf("unexpected item[4]: %+v", items[4])
 	}
 }
