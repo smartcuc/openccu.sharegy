@@ -83,5 +83,11 @@ fi
 # Start daemon immediately
 "${RCD_TARGET}" start || true
 
+# Refresh OpenCCU's daily /tmp/addon_updates.json cache in the background so stale
+# "Neue Zusatzsoftware verfügbar" notices clear immediately after an upgrade without rebooting
+if [ -x /bin/checkAddonUpdates.sh ]; then
+  (/bin/checkAddonUpdates.sh </dev/null >/dev/null 2>&1) </dev/null >/dev/null 2>&1 &
+fi
+
 echo "Sharegy OpenCCU WSS Client installed successfully."
 exit 0
