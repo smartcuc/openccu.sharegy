@@ -56,6 +56,11 @@
     tr.is-configured { background: rgba(16,185,129,0.09); }
     .pill-ok { display: inline-block; font-size: 0.68rem; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: rgba(16,185,129,0.2); color: #34d399; border: 1px solid rgba(16,185,129,0.4); margin-left: 6px; vertical-align: middle; }
     .kpi .sub { font-size: 0.78rem; font-weight: 500; color: var(--muted); margin-left: 6px; }
+    .pager { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 0.82rem; color: var(--muted); }
+    .pager-ctrl { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .pager button { padding: 4px 10px; font-size: 0.78rem; }
+    .pager button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .pager select { width: auto; padding: 4px 8px; font-size: 0.78rem; }
   </style>
 </head>
 <body>
@@ -129,7 +134,10 @@
     <div class="card">
       <h2>
         <span data-i18n="sec_mappings">Datapoint &amp; System Variable Mappings</span>
-        <button class="sec" id="btn-add-row" data-i18n="add_row">+ Add Mapping</button>
+        <div class="row" style="margin-top:0">
+          <input type="text" id="map-filter" placeholder="Filter (Identifier, Address, Metric...)" style="width:240px;padding:6px 10px;font-size:0.82rem;" />
+          <button class="sec" id="btn-add-row" data-i18n="add_row">+ Add Mapping</button>
+        </div>
       </h2>
       <div class="tbl-wrap">
         <table>
@@ -151,6 +159,7 @@
           <tbody id="mappings-body"></tbody>
         </table>
       </div>
+      <div class="pager" id="map-pager"></div>
     </div>
 
     <div class="card">
@@ -188,6 +197,7 @@
             <tbody id="disc-body"></tbody>
           </table>
         </div>
+        <div class="pager" id="disc-pager"></div>
       </div>
       <div class="modal-ft">
         <button class="sec" id="disc-cancel" data-i18n="cancel">Cancel</button>
@@ -211,7 +221,9 @@
         sec_live: "Live Readings & Logs", disc_title: "OpenCCU Devices (HmIP / HM / SysVars)", cancel: "Cancel",
         save_close: "Save & Close", disc_mode_all: "Show all", disc_mode_new: "Only new (hide configured)",
         disc_mode_cfg: "Only configured", btn_add: "+ Add", btn_remove: "✕ Remove", badge_cfg: "Configured",
-        status_tpl: "{shown} shown • {cfg} configured • {avail} new"
+        status_tpl: "{shown} shown • {cfg} configured • {avail} new",
+        pg_info: "Showing {from}–{to} of {total}", pg_empty: "No entries",
+        pg_page: "Page {p} / {pages}", pg_prev: "‹ Prev", pg_next: "Next ›", pg_per_page: "/ page", pg_all: "All"
       },
       de: {
         test_ccu: "OpenCCU testen", discover: "Geräte erkennen",
@@ -224,7 +236,9 @@
         sec_live: "Live-Messwerte & Protokoll", disc_title: "OpenCCU Geräte erkennen (HmIP / HM / SysVars)", cancel: "Abbrechen",
         save_close: "Speichern & Schließen", disc_mode_all: "Alle anzeigen", disc_mode_new: "Nur neue (konfigurierte ausblenden)",
         disc_mode_cfg: "Nur konfigurierte", btn_add: "+ Hinzufügen", btn_remove: "✕ Entfernen", badge_cfg: "Konfiguriert",
-        status_tpl: "{shown} sichtbar • {cfg} konfiguriert • {avail} neu"
+        status_tpl: "{shown} sichtbar • {cfg} konfiguriert • {avail} neu",
+        pg_info: "Zeige {from}–{to} von {total}", pg_empty: "Keine Einträge",
+        pg_page: "Seite {p} / {pages}", pg_prev: "‹ Zurück", pg_next: "Weiter ›", pg_per_page: "/ Seite", pg_all: "Alle"
       }
     };
 
@@ -246,6 +260,7 @@
         const k = el.getAttribute("data-i18n");
         if (dict[k]) el.textContent = dict[k];
       });
+      renderMappings();
       if (discoveredItems.length > 0) renderDiscovered();
     }
     document.getElementById("lang-sel").addEventListener("change", e => applyLang(e.target.value));
@@ -261,10 +276,68 @@
       return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
     }
 
+    let mapPage = 1;
+    let mapPageSize = 25;
+    let discPage = 1;
+    let discPageSize = 25;
+
+    function renderPager(containerId, total, page, pageSize, onChange) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      const effSize = pageSize > 0 ? pageSize : Math.max(total, 1);
+      const totalPages = Math.max(1, Math.ceil(total / effSize));
+      const curPage = Math.min(Math.max(1, page), totalPages);
+      const from = total === 0 ? 0 : (curPage - 1) * effSize + 1;
+      const to = total === 0 ? 0 : Math.min(total, curPage * effSize);
+      const infoTxt = total === 0
+        ? t("pg_empty")
+        : t("pg_info").replace("{from}", from).replace("{to}", to).replace("{total}", total);
+
+      el.innerHTML = `
+        <div class="pager-ctrl">
+          <span>${esc(infoTxt)}</span>
+          <select class="pg-size">
+            ${[10, 25, 50, 100, 0].map(sz => `<option value="${sz}" ${pageSize === sz ? "selected" : ""}>${sz === 0 ? esc(t("pg_all")) : (sz + " " + esc(t("pg_per_page")))}</option>`).join("")}
+          </select>
+        </div>
+        <div class="pager-ctrl">
+          <button class="sec pg-first" ${curPage <= 1 ? "disabled" : ""}>«</button>
+          <button class="sec pg-prev" ${curPage <= 1 ? "disabled" : ""}>${esc(t("pg_prev"))}</button>
+          <span style="padding:0 4px">${esc(t("pg_page").replace("{p}", curPage).replace("{pages}", totalPages))}</span>
+          <button class="sec pg-next" ${curPage >= totalPages ? "disabled" : ""}>${esc(t("pg_next"))}</button>
+          <button class="sec pg-last" ${curPage >= totalPages ? "disabled" : ""}>»</button>
+        </div>
+      `;
+      el.querySelector(".pg-size").addEventListener("change", e => onChange(1, Number(e.target.value)));
+      el.querySelector(".pg-first").addEventListener("click", () => onChange(1, pageSize));
+      el.querySelector(".pg-prev").addEventListener("click", () => onChange(Math.max(1, curPage - 1), pageSize));
+      el.querySelector(".pg-next").addEventListener("click", () => onChange(Math.min(totalPages, curPage + 1), pageSize));
+      el.querySelector(".pg-last").addEventListener("click", () => onChange(totalPages, pageSize));
+    }
+
     function renderMappings() {
       const tb = document.getElementById("mappings-body");
       tb.innerHTML = "";
-      (currentConfig.mappings || []).forEach((m, idx) => {
+      const q = (document.getElementById("map-filter")?.value || "").toLowerCase().trim();
+      const entries = (currentConfig.mappings || []).map((m, idx) => ({ m, idx })).filter(({ m }) => {
+        if (!q) return true;
+        return (
+          (m.address || "").toLowerCase().includes(q) ||
+          (m.identifier || "").toLowerCase().includes(q) ||
+          (m.metric || "").toLowerCase().includes(q) ||
+          (m.role || "").toLowerCase().includes(q) ||
+          (m.switch_address || "").toLowerCase().includes(q)
+        );
+      });
+
+      const effSize = mapPageSize > 0 ? mapPageSize : Math.max(entries.length, 1);
+      const totalPages = Math.max(1, Math.ceil(entries.length / effSize));
+      if (mapPage > totalPages) mapPage = totalPages;
+      if (mapPage < 1) mapPage = 1;
+      const start = (mapPage - 1) * effSize;
+      const slice = entries.slice(start, start + effSize);
+
+      slice.forEach(({ m, idx }) => {
         const tr = document.createElement("tr");
         tr.innerHTML = `
           <td><input type="checkbox" ${m.enabled ? "checked" : ""} data-f="enabled" data-i="${idx}" /></td>
@@ -303,7 +376,17 @@
           renderMappings();
         });
       });
+      renderPager("map-pager", entries.length, mapPage, mapPageSize, (nextP, nextSz) => {
+        mapPage = nextP;
+        mapPageSize = nextSz;
+        renderMappings();
+      });
     }
+
+    document.getElementById("map-filter").addEventListener("input", () => {
+      mapPage = 1;
+      renderMappings();
+    });
 
     async function loadConfig() {
       const res = await fetch(apiUrl("config"));
@@ -429,7 +512,14 @@
         .replace("{cfg}", configuredTotal)
         .replace("{avail}", availableTotal);
 
-      filtered.forEach(item => {
+      const effSize = discPageSize > 0 ? discPageSize : Math.max(filtered.length, 1);
+      const totalPages = Math.max(1, Math.ceil(filtered.length / effSize));
+      if (discPage > totalPages) discPage = totalPages;
+      if (discPage < 1) discPage = 1;
+      const start = (discPage - 1) * effSize;
+      const pageItems = filtered.slice(start, start + effSize);
+
+      pageItems.forEach(item => {
         const cfgIdx = findMappingIndex(item);
         const isCfg = cfgIdx >= 0;
         const tr = document.createElement("tr");
@@ -475,17 +565,26 @@
         tb.appendChild(tr);
       });
 
+      renderPager("disc-pager", filtered.length, discPage, discPageSize, (nextP, nextSz) => {
+        discPage = nextP;
+        discPageSize = nextSz;
+        renderDiscovered();
+        if (modalBd) modalBd.scrollTop = 0;
+      });
+
       if (modalBd) modalBd.scrollTop = prevScroll;
     }
 
-    document.getElementById("disc-filter").addEventListener("input", renderDiscovered);
-    document.getElementById("disc-mode").addEventListener("change", renderDiscovered);
+    document.getElementById("disc-filter").addEventListener("input", () => { discPage = 1; renderDiscovered(); });
+    document.getElementById("disc-mode").addEventListener("change", () => { discPage = 1; renderDiscovered(); });
 
     document.getElementById("btn-discover").addEventListener("click", async () => {
       document.getElementById("disc-modal").classList.add("open");
       document.getElementById("disc-filter").value = "";
+      discPage = 1;
       document.getElementById("disc-status").textContent = "Scanning OpenCCU ReGaHSS...";
       document.getElementById("disc-body").innerHTML = "";
+      document.getElementById("disc-pager").innerHTML = "";
       try {
         const res = await fetch(apiUrl("discover"));
         const data = await res.json();
@@ -510,6 +609,11 @@
         kind: "datapoint", address: "", identifier: "ccu_device", role: "consumer",
         metric: "power", unit: "W", scale: 1.0, switch_address: "", writable: false, enabled: true
       });
+      const mf = document.getElementById("map-filter");
+      if (mf) mf.value = "";
+      if (mapPageSize > 0) {
+        mapPage = Math.max(1, Math.ceil(currentConfig.mappings.length / mapPageSize));
+      }
       renderMappings();
     });
 
